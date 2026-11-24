@@ -141,7 +141,7 @@ class LamaInpainter:
     def inpaint(
         self,
         img_bgr: np.ndarray,
-        box: Tuple[int, int, int, int] = DEFAULT_BOX,
+        box: Optional[Tuple[int, int, int, int]] = DEFAULT_BOX,
         grow: int = 3,
         tone: int = 0,
         auto_detect: bool = True,
@@ -153,24 +153,47 @@ class LamaInpainter:
         """
         h, w = img_bgr.shape[:2]
         full_mask = None
+        cx, cy = w - 70, h - 70
 
         # 1. Automatic multi-scale watermark localization
-        if auto_detect and (box == DEFAULT_BOX or box is None):
+        if auto_detect:
             det = self.detector.detect(img_bgr, grow=grow)
-            if det.detected:
-                box = det.bounding_box
-                full_mask = det.mask
-            else:
-                box = get_scaled_watermark_box(w, h)
-        elif box == DEFAULT_BOX and (w != 1376 or h != 768):
-            box = get_scaled_watermark_box(w, h)
+            if det.detected and det.stars:
+                full_mask = np.zeros((h, w), dtype=np.uint8)
+                for s in det.stars:
+                    sz = int(s.size * 1.25) + 4
+                    r = sz // 2
+                    poly = render_star_polygon(sz)
+                    sx0 = max(0, s.x - r)
+                    sy0 = max(0, s.y - r)
+                    sx1 = min(w, s.x - r + sz)
+                    sy1 = min(h, s.y - r + sz)
+                    pw = sx1 - sx0
+                    ph = sy1 - sy0
+                    if pw > 0 and ph > 0:
+                        poly_resized = cv2.resize(poly, (pw, ph), interpolation=cv2.INTER_NEAREST)
+                        full_mask[sy0:sy1, sx0:sx1] = cv2.bitwise_or(
+                            full_mask[sy0:sy1, sx0:sx1], poly_resized
+                        )
 
-        x0, y0, x1, y1 = box
+                k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))
+                full_mask = cv2.dilate(full_mask, k, iterations=1)
+
+                cx = int(np.mean([s.x for s in det.stars]))
+                cy = int(np.mean([s.y for s in det.stars]))
+                box = (max(0, cx - 64), max(0, cy - 64), min(w, cx + 64), min(h, cy + 64))
 
         if full_mask is None:
+            if box is None or box == DEFAULT_BOX:
+                box = get_scaled_watermark_box(w, h)
+            x0, y0, x1, y1 = box
             star_mask, _ = create_precise_sparkle_mask(box, grow=grow)
             full_mask = np.zeros((h, w), dtype=np.uint8)
             full_mask[y0 : y0 + star_mask.shape[0], x0 : x0 + star_mask.shape[1]] = star_mask
+            cx = (x0 + x1) // 2
+            cy = (y0 + y1) // 2
+
+        x0, y0, x1, y1 = box or (cx - 50, cy - 50, cx + 50, cy + 50)
 
         # Extract 512x512 context crop around the watermark
         crop_size = 512
