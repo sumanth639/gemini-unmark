@@ -52,7 +52,6 @@ export default function App() {
   const [splitPos, setSplitPos] = useState(50);
   const [zoomCorner, setZoomCorner] = useState(false);
   const [editorMode, setEditorMode] = useState<"preview" | "adjust">("preview");
-  const [workMode, setWorkMode] = useState<"auto" | "advanced">("auto");
   const [enableAdvancedControls, setEnableAdvancedControls] = useState(false);
   const [showTargetBox, setShowTargetBox] = useState(false);
   const [lamaServerAvailable, setLamaServerAvailable] = useState<boolean>(true);
@@ -351,7 +350,17 @@ export default function App() {
       </header>
 
       {/* Main Container */}
-      <main className="flex-1 max-w-6xl w-full mx-auto p-4 sm:p-6 flex flex-col gap-6">
+      <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 flex flex-col gap-6">
+        {/* Hidden Global File Input */}
+        <input
+          ref={fileInputRef}
+          type="file"
+          multiple
+          accept="image/*"
+          className="hidden"
+          onChange={(e) => e.target.files && handleFiles(e.target.files)}
+        />
+
         {/* Global Export Settings Drawer */}
         {showSettings && (
           <div className="bg-zinc-900/90 border border-zinc-800 rounded-xl p-4 shadow-xl flex flex-col gap-4 text-xs animate-in fade-in duration-150">
@@ -465,9 +474,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => {
-                  const next = !enableAdvancedControls;
-                  setEnableAdvancedControls(next);
-                  if (!next) setWorkMode("auto");
+                  setEnableAdvancedControls(!enableAdvancedControls);
                 }}
                 className={`px-3 py-1 rounded-md text-xs font-medium border transition ${
                   enableAdvancedControls
@@ -513,559 +520,507 @@ export default function App() {
             />
           </div>
         ) : (
-          <div className="flex flex-col gap-5">
-            {/* Action Bar */}
-            <div className="bg-zinc-900/60 border border-zinc-800 rounded-xl p-3 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <button
-                  onClick={() => fileInputRef.current?.click()}
-                  className="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium flex items-center gap-1.5 transition"
-                >
-                  <Upload className="w-3.5 h-3.5" />
-                  Add images
-                </button>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  multiple
-                  accept="image/*"
-                  className="hidden"
-                  onChange={(e) => e.target.files && handleFiles(e.target.files)}
-                />
-
-                <span className="text-xs text-zinc-400">
-                  {items.length} {items.length === 1 ? "image" : "images"} ·{" "}
-                  <span className={totalDone === items.length ? "text-emerald-400 font-medium" : "text-zinc-300"}>
-                    {totalDone} cleaned
-                  </span>
-                </span>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={clearAll}
-                  disabled={isProcessing}
-                  className="px-2.5 py-1.5 rounded-lg text-zinc-400 hover:text-red-400 hover:bg-red-500/10 text-xs transition"
-                >
-                  Clear all
-                </button>
-
-                <button
-                  onClick={processAll}
-                  disabled={isProcessing || totalDone === items.length}
-                  className={`px-4 py-1.5 rounded-lg text-xs font-medium flex items-center gap-2 transition ${
-                    isProcessing
-                      ? "bg-zinc-800 text-zinc-400 cursor-not-allowed"
-                      : totalDone === items.length
-                      ? "bg-zinc-800/80 text-zinc-500 cursor-default"
-                      : "bg-white hover:bg-zinc-200 text-zinc-950 font-semibold shadow-sm"
-                  }`}
-                >
-                  {isProcessing ? (
-                    <>
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      Processing ({progressPercent}%)
-                    </>
-                  ) : totalDone === items.length ? (
-                    <>
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                      All Cleaned
-                    </>
-                  ) : (
-                    <>Clean all images</>
-                  )}
-                </button>
-
-                {totalDone > 0 && (
-                  <button
-                    onClick={downloadAllZip}
-                    className="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium flex items-center gap-1.5 transition"
-                  >
-                    <FileArchive className="w-3.5 h-3.5" />
-                    Download ZIP ({totalDone})
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* Mode Switcher: Only shown if enabled in Settings */}
-            {enableAdvancedControls && (
-              <div className="flex items-center justify-between gap-3">
-                <div className="inline-flex bg-zinc-900 border border-zinc-800 p-0.5 rounded-lg">
-                  <button
-                    onClick={() => {
-                      setWorkMode("auto");
-                      setEditorMode("preview");
-                    }}
-                    className={`px-3 py-1.5 rounded-md text-xs font-medium transition ${
-                      workMode === "auto"
-                        ? "bg-zinc-800 text-white shadow-sm"
-                        : "text-zinc-400 hover:text-zinc-200"
-                    }`}
-                  >
-                    Auto Mode
-                  </button>
-                  <button
-                    onClick={() => setWorkMode("advanced")}
-                    className={`px-3 py-1.5 rounded-md text-xs font-medium transition ${
-                      workMode === "advanced"
-                        ? "bg-zinc-800 text-white shadow-sm"
-                        : "text-zinc-400 hover:text-zinc-200"
-                    }`}
-                  >
-                    Advanced Controls
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* Custom Editor & Preview Section */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            {/* LEFT: Image Viewer Canvas (lg:col-span-8) */}
             {selectedItem && (
-              <div
-                className={
-                  enableAdvancedControls && workMode === "advanced"
-                    ? "grid grid-cols-1 lg:grid-cols-3 gap-5"
-                    : "w-full"
-                }
-              >
-                {/* Interactive Canvas & Viewer */}
-                <div
-                  className={`${
-                    enableAdvancedControls && workMode === "advanced"
-                      ? "lg:col-span-2"
-                      : "w-full"
-                  } bg-zinc-900/50 border border-zinc-800/80 rounded-2xl p-4 shadow-xl flex flex-col gap-3`}
-                >
-                  <div className="flex items-center justify-between border-b border-zinc-800/80 pb-2.5">
-                    <div className="flex items-center gap-2.5">
-                      <span className="text-xs font-medium text-zinc-200 truncate max-w-xs sm:max-w-md">
-                        {selectedItem.name}
+              <div className="lg:col-span-8 bg-zinc-900/50 border border-zinc-800/80 rounded-2xl p-4 shadow-xl flex flex-col gap-3">
+                {/* Image Top Info Bar */}
+                <div className="flex items-center justify-between border-b border-zinc-800/80 pb-2.5">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="text-xs font-medium text-zinc-200 truncate max-w-[220px] sm:max-w-md" title={selectedItem.name}>
+                      {selectedItem.name}
+                    </span>
+                    {selectedItem.width > 0 && (
+                      <span className="text-[10px] font-mono bg-zinc-800/80 px-1.5 py-0.5 rounded text-zinc-400 shrink-0">
+                        {selectedItem.width}×{selectedItem.height}
                       </span>
-                      {selectedItem.width > 0 && (
-                        <span className="text-[10px] font-mono bg-zinc-800/80 px-1.5 py-0.5 rounded text-zinc-400">
-                          {selectedItem.width}×{selectedItem.height}
-                        </span>
-                      )}
-                      {selectedItem.durationMs && (
-                        <span className="text-[10px] text-zinc-400 font-mono">
-                          {selectedItem.durationMs}ms
-                        </span>
-                      )}
-                      {selectedItem.engine && (
-                        <span className="text-[10px] font-mono text-emerald-400/90 bg-emerald-500/10 px-1.5 py-0.5 rounded border border-emerald-500/20">
-                          {selectedItem.engine === "LaMa Neural AI" ? "LaMa" : "Browser"}
-                        </span>
-                      )}
-                    </div>
+                    )}
+                    {selectedItem.durationMs && (
+                      <span className="text-[10px] text-zinc-400 font-mono shrink-0">
+                        {selectedItem.durationMs}ms
+                      </span>
+                    )}
+                    {selectedItem.engine && (
+                      <span className="text-[10px] font-mono text-emerald-400/90 bg-emerald-500/10 px-1.5 py-0.5 rounded border border-emerald-500/20 shrink-0">
+                        {selectedItem.engine === "LaMa Neural AI" ? "LaMa" : "Browser"}
+                      </span>
+                    )}
+                  </div>
 
-                    {/* Mode Toggles in Advanced Mode */}
-                    {enableAdvancedControls && workMode === "advanced" && (
-                      <div className="flex items-center gap-1 bg-zinc-950 p-0.5 rounded-md border border-zinc-800">
-                        <button
-                          onClick={() => setEditorMode("preview")}
-                          className={`px-2.5 py-1 rounded text-xs font-medium transition flex items-center gap-1 ${
+                  {/* Mode Toggles when Advanced Mode is enabled */}
+                  {enableAdvancedControls && (
+                    <div className="flex items-center gap-1 bg-zinc-950 p-0.5 rounded-md border border-zinc-800 shrink-0">
+                      <button
+                        onClick={() => setEditorMode("preview")}
+                        className={`px-2 py-0.5 rounded text-[11px] font-medium transition flex items-center gap-1 ${
+                          editorMode === "preview"
+                            ? "bg-zinc-800 text-white shadow-sm"
+                            : "text-zinc-400 hover:text-zinc-200"
+                        }`}
+                      >
+                        <ArrowRightLeft className="w-3 h-3" />
+                        Compare
+                      </button>
+                      <button
+                        onClick={() => setEditorMode("adjust")}
+                        className={`px-2 py-0.5 rounded text-[11px] font-medium transition flex items-center gap-1 ${
+                          editorMode === "adjust"
+                            ? "bg-zinc-800 text-white shadow-sm"
+                            : "text-zinc-400 hover:text-zinc-200"
+                        }`}
+                      >
+                        <Crosshair className="w-3 h-3" />
+                        Overlay
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {/* Viewer Canvas Area */}
+                <div className="relative w-full h-[580px] bg-black/95 rounded-xl overflow-hidden select-none border border-zinc-850 flex items-center justify-center p-2">
+                  {/* Inner Image Frame */}
+                  <div
+                    className={`relative inline-block max-w-full max-h-full transition-transform duration-200 ${
+                      zoomCorner ? "scale-[3.5] origin-bottom-right" : ""
+                    }`}
+                    onClick={(e) => {
+                      if (editorMode !== "adjust") return;
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      if (rect.width <= 0 || rect.height <= 0) return;
+                      const clickX = (e.clientX - rect.left) / rect.width;
+                      const clickY = (e.clientY - rect.top) / rect.height;
+                      const newX = Math.round(
+                        Math.max(
+                          0,
+                          Math.min(
+                            selectedItem.width - selectedItem.box.width,
+                            clickX * selectedItem.width - selectedItem.box.width / 2
+                          )
+                        )
+                      );
+                      const newY = Math.round(
+                        Math.max(
+                          0,
+                          Math.min(
+                            selectedItem.height - selectedItem.box.height,
+                            clickY * selectedItem.height - selectedItem.box.height / 2
+                          )
+                        )
+                      );
+                      updateSelectedBox({ x: newX, y: newY });
+                    }}
+                  >
+                    {/* Base Original Image */}
+                    <img
+                      src={selectedItem.originalUrl}
+                      alt="Original"
+                      className="max-h-[550px] max-w-full w-auto h-auto block select-none pointer-events-none rounded-sm"
+                    />
+
+                    {/* Cleaned Image Overlay with Split Slider */}
+                    {selectedItem.previewUrl && (
+                      <div
+                        className="absolute inset-0 overflow-hidden pointer-events-none select-none"
+                        style={{
+                          clipPath:
                             editorMode === "preview"
-                              ? "bg-zinc-800 text-white shadow-sm"
-                              : "text-zinc-400 hover:text-zinc-200"
-                          }`}
+                              ? `inset(0 0 0 ${splitPos}%)`
+                              : "none",
+                          opacity: editorMode === "preview" ? 1 : 0,
+                        }}
+                      >
+                        <img
+                          src={selectedItem.previewUrl}
+                          alt="Cleaned"
+                          className="w-full h-full object-fill block select-none pointer-events-none rounded-sm"
+                        />
+                      </div>
+                    )}
+
+                    {/* Split Divider Handle */}
+                    {editorMode === "preview" && selectedItem.previewUrl && (
+                      <>
+                        <div
+                          className="absolute top-0 bottom-0 w-px bg-white/90 shadow-[0_0_8px_rgba(255,255,255,0.8)] z-20 flex items-center justify-center pointer-events-none"
+                          style={{ left: `${splitPos}%` }}
                         >
-                          <ArrowRightLeft className="w-3 h-3" />
-                          Compare
-                        </button>
-                        <button
-                          onClick={() => setEditorMode("adjust")}
-                          className={`px-2.5 py-1 rounded text-xs font-medium transition flex items-center gap-1 ${
-                            editorMode === "adjust"
-                              ? "bg-zinc-800 text-white shadow-sm"
-                              : "text-zinc-400 hover:text-zinc-200"
-                          }`}
+                          <div className="w-5 h-5 rounded-full bg-white text-zinc-900 shadow-md flex items-center justify-center text-[8px] font-bold">
+                            ↔
+                          </div>
+                        </div>
+
+                        <input
+                          type="range"
+                          min="0"
+                          max="100"
+                          value={splitPos}
+                          onChange={(e) => setSplitPos(Number(e.target.value))}
+                          className="absolute inset-0 w-full h-full opacity-0 cursor-ew-resize z-30"
+                          title="Drag to compare"
+                        />
+                      </>
+                    )}
+
+                    {/* Target Box Indicator */}
+                    {(editorMode === "adjust" || showTargetBox) &&
+                      selectedItem.width > 0 &&
+                      selectedItem.height > 0 && (
+                        <div
+                          className="absolute pointer-events-none border border-red-500 bg-red-500/10 shadow-[0_0_8px_rgba(239,68,68,0.5)]"
+                          style={{
+                            left: `${(selectedItem.box.x / selectedItem.width) * 100}%`,
+                            top: `${(selectedItem.box.y / selectedItem.height) * 100}%`,
+                            width: `${(selectedItem.box.width / selectedItem.width) * 100}%`,
+                            height: `${(selectedItem.box.height / selectedItem.height) * 100}%`,
+                          }}
                         >
-                          <Crosshair className="w-3 h-3" />
-                          Overlay
-                        </button>
+                          <div className="absolute -top-4 left-0 bg-red-600 text-white text-[8px] px-1 py-0.2 rounded font-mono shadow whitespace-nowrap">
+                            {selectedItem.box.width}×{selectedItem.box.height}
+                          </div>
+                        </div>
+                      )}
+
+                    {/* Loading Overlay */}
+                    {selectedItem.status === "processing" && (
+                      <div className="absolute inset-0 bg-black/70 backdrop-blur-xs flex flex-col items-center justify-center gap-2 z-40 text-white rounded-sm">
+                        <Loader2 className="w-6 h-6 animate-spin text-zinc-300" />
+                        <span className="text-xs font-medium text-zinc-300">Cleaning watermark...</span>
                       </div>
                     )}
                   </div>
 
-                  {/* Viewer / Interactive Editor Area */}
-                  <div className="relative w-full h-[480px] bg-black/95 rounded-xl overflow-hidden select-none border border-zinc-850 flex items-center justify-center p-2">
-                    {/* Inner Image Frame */}
-                    <div
-                      className={`relative inline-block max-w-full max-h-full transition-transform duration-200 ${
-                        zoomCorner ? "scale-[3.5] origin-bottom-right" : ""
-                      }`}
-                      onClick={(e) => {
-                        if (editorMode !== "adjust") return;
-                        const rect = e.currentTarget.getBoundingClientRect();
-                        if (rect.width <= 0 || rect.height <= 0) return;
-                        const clickX = (e.clientX - rect.left) / rect.width;
-                        const clickY = (e.clientY - rect.top) / rect.height;
-                        const newX = Math.round(
-                          Math.max(
-                            0,
-                            Math.min(
-                              selectedItem.width - selectedItem.box.width,
-                              clickX * selectedItem.width - selectedItem.box.width / 2
-                            )
-                          )
-                        );
-                        const newY = Math.round(
-                          Math.max(
-                            0,
-                            Math.min(
-                              selectedItem.height - selectedItem.box.height,
-                              clickY * selectedItem.height - selectedItem.box.height / 2
-                            )
-                          )
-                        );
-                        updateSelectedBox({ x: newX, y: newY });
-                      }}
-                    >
-                      {/* Base Original Image */}
-                      <img
-                        src={selectedItem.originalUrl}
-                        alt="Original"
-                        className="max-h-[450px] max-w-full w-auto h-auto block select-none pointer-events-none rounded-sm"
-                      />
+                  {/* Discreet Viewer Badges */}
+                  {editorMode === "preview" && selectedItem.previewUrl && (
+                    <>
+                      <span className="absolute top-2.5 left-2.5 bg-zinc-950/80 backdrop-blur text-zinc-400 text-[10px] px-2 py-0.5 rounded font-mono border border-zinc-800 z-10 pointer-events-none">
+                        Original
+                      </span>
+                      <span className="absolute top-2.5 right-2.5 bg-zinc-950/80 backdrop-blur text-zinc-200 text-[10px] px-2 py-0.5 rounded font-mono border border-zinc-800 z-10 pointer-events-none">
+                        Cleaned
+                      </span>
+                    </>
+                  )}
+                </div>
+              </div>
+            )}
 
-                      {/* Cleaned Image Overlay with Split Slider */}
-                      {selectedItem.previewUrl && (
-                        <div
-                          className="absolute inset-0 overflow-hidden pointer-events-none select-none"
-                          style={{
-                            clipPath:
-                              editorMode === "preview"
-                                ? `inset(0 0 0 ${splitPos}%)`
-                                : "none",
-                            opacity: editorMode === "preview" ? 1 : 0,
-                          }}
-                        >
-                          <img
-                            src={selectedItem.previewUrl}
-                            alt="Cleaned"
-                            className="w-full h-full object-fill block select-none pointer-events-none rounded-sm"
-                          />
-                        </div>
-                      )}
-
-                      {/* Split Divider Handle */}
-                      {editorMode === "preview" && selectedItem.previewUrl && (
-                        <>
-                          <div
-                            className="absolute top-0 bottom-0 w-px bg-white/90 shadow-[0_0_8px_rgba(255,255,255,0.8)] z-20 flex items-center justify-center pointer-events-none"
-                            style={{ left: `${splitPos}%` }}
-                          >
-                            <div className="w-5 h-5 rounded-full bg-white text-zinc-900 shadow-md flex items-center justify-center text-[8px] font-bold">
-                              ↔
-                            </div>
-                          </div>
-
-                          <input
-                            type="range"
-                            min="0"
-                            max="100"
-                            value={splitPos}
-                            onChange={(e) => setSplitPos(Number(e.target.value))}
-                            className="absolute inset-0 w-full h-full opacity-0 cursor-ew-resize z-30"
-                            title="Drag to compare"
-                          />
-                        </>
-                      )}
-
-                      {/* Target Box Indicator */}
-                      {(editorMode === "adjust" || showTargetBox) &&
-                        selectedItem.width > 0 &&
-                        selectedItem.height > 0 && (
-                          <div
-                            className="absolute pointer-events-none border border-red-500 bg-red-500/10 shadow-[0_0_8px_rgba(239,68,68,0.5)]"
-                            style={{
-                              left: `${(selectedItem.box.x / selectedItem.width) * 100}%`,
-                              top: `${(selectedItem.box.y / selectedItem.height) * 100}%`,
-                              width: `${(selectedItem.box.width / selectedItem.width) * 100}%`,
-                              height: `${(selectedItem.box.height / selectedItem.height) * 100}%`,
-                            }}
-                          >
-                            <div className="absolute -top-4 left-0 bg-red-600 text-white text-[8px] px-1 py-0.2 rounded font-mono shadow whitespace-nowrap">
-                              {selectedItem.box.width}×{selectedItem.box.height}
-                            </div>
-                          </div>
-                        )}
-
-                      {/* Loading Overlay */}
-                      {selectedItem.status === "processing" && (
-                        <div className="absolute inset-0 bg-black/70 backdrop-blur-xs flex flex-col items-center justify-center gap-2 z-40 text-white rounded-sm">
-                          <Loader2 className="w-6 h-6 animate-spin text-zinc-300" />
-                          <span className="text-xs font-medium text-zinc-300">Cleaning watermark...</span>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Discreet Viewer Badges */}
-                    {editorMode === "preview" && selectedItem.previewUrl && (
-                      <>
-                        <span className="absolute top-2.5 left-2.5 bg-zinc-950/80 backdrop-blur text-zinc-400 text-[10px] px-2 py-0.5 rounded font-mono border border-zinc-800 z-10 pointer-events-none">
-                          Original
-                        </span>
-                        <span className="absolute top-2.5 right-2.5 bg-zinc-950/80 backdrop-blur text-zinc-200 text-[10px] px-2 py-0.5 rounded font-mono border border-zinc-800 z-10 pointer-events-none">
-                          Cleaned
-                        </span>
-                      </>
-                    )}
+            {/* RIGHT: Consolidated Sidebar for Controls, Tools & Queue (lg:col-span-4) */}
+            <div className="lg:col-span-4 flex flex-col gap-4">
+              {/* Card 1: Action Controls & Tools */}
+              {selectedItem && (
+                <div className="bg-zinc-900/50 border border-zinc-800/80 rounded-2xl p-4 shadow-xl flex flex-col gap-3.5">
+                  {/* Summary Header */}
+                  <div className="flex items-center justify-between border-b border-zinc-800/80 pb-2.5">
+                    <span className="text-xs font-medium text-zinc-200">Actions & Options</span>
+                    <span className="text-[11px] text-zinc-400">
+                      {items.length} {items.length === 1 ? "image" : "images"} ·{" "}
+                      <span className={totalDone === items.length ? "text-emerald-400 font-medium" : "text-zinc-300"}>
+                        {totalDone} cleaned
+                      </span>
+                    </span>
                   </div>
 
-                  {/* Viewer Toolbar */}
-                  <div className="flex items-center justify-between text-xs pt-0.5 flex-wrap gap-2">
-                    <div className="flex items-center gap-1.5">
+                  {/* Current Image Main Action */}
+                  <div className="flex flex-col gap-2">
+                    {selectedItem.status === "pending" && (
+                      <button
+                        onClick={() => processSingleItem(selectedItem.id)}
+                        disabled={isProcessing}
+                        className="w-full py-2.5 rounded-lg bg-white hover:bg-zinc-200 text-zinc-950 font-semibold text-xs transition shadow-sm flex items-center justify-center gap-2"
+                      >
+                        Clean this image
+                      </button>
+                    )}
+
+                    {selectedItem.status === "processing" && (
+                      <button
+                        disabled
+                        className="w-full py-2.5 rounded-lg bg-zinc-800 text-zinc-400 font-medium text-xs flex items-center justify-center gap-2 cursor-not-allowed"
+                      >
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        Cleaning in progress...
+                      </button>
+                    )}
+
+                    {selectedItem.blob && (
+                      <div className="flex gap-2">
+                        <button
+                          onClick={() => saveAs(selectedItem.blob!, `clean_${selectedItem.name}`)}
+                          className="flex-1 py-2.5 rounded-lg bg-white hover:bg-zinc-200 text-zinc-950 font-semibold text-xs flex items-center justify-center gap-1.5 transition shadow-sm"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          Download image
+                        </button>
+                        <button
+                          onClick={() => processSingleItem(selectedItem.id)}
+                          disabled={isProcessing}
+                          className="px-3 py-2.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-medium text-xs transition border border-zinc-700"
+                          title="Re-clean watermark"
+                        >
+                          Re-clean
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Batch Processing Actions */}
+                    <div className="pt-2 border-t border-zinc-800/80 flex flex-col gap-2">
+                      <button
+                        onClick={processAll}
+                        disabled={isProcessing || totalDone === items.length}
+                        className={`w-full py-2 rounded-lg text-xs font-medium flex items-center justify-center gap-2 transition ${
+                          isProcessing
+                            ? "bg-zinc-800 text-zinc-500 cursor-not-allowed"
+                            : totalDone === items.length
+                            ? "bg-zinc-800/60 text-zinc-500 cursor-default"
+                            : "bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700"
+                        }`}
+                      >
+                        {isProcessing ? (
+                          <>
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            Processing ({progressPercent}%)
+                          </>
+                        ) : totalDone === items.length ? (
+                          <>
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                            All cleaned
+                          </>
+                        ) : (
+                          <>Clean all images ({items.length - totalDone} ready)</>
+                        )}
+                      </button>
+
+                      {totalDone > 0 && (
+                        <button
+                          onClick={downloadAllZip}
+                          className="w-full py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium flex items-center justify-center gap-1.5 transition border border-zinc-700"
+                        >
+                          <FileArchive className="w-3.5 h-3.5" />
+                          Download All (ZIP)
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Viewer Tools Toolbar */}
+                  <div className="pt-2.5 border-t border-zinc-800/80 flex flex-col gap-2">
+                    <span className="text-[11px] font-medium text-zinc-400">Viewer Tools</span>
+                    <div className="grid grid-cols-2 gap-2">
                       <button
                         onClick={() => setZoomCorner(!zoomCorner)}
-                        className={`px-2.5 py-1 rounded-md border text-xs transition ${
+                        className={`py-1.5 px-2.5 rounded-lg border text-xs transition flex items-center justify-center gap-1.5 ${
                           zoomCorner
-                            ? "bg-zinc-800 border-zinc-700 text-white"
+                            ? "bg-zinc-800 border-zinc-600 text-white"
                             : "bg-zinc-950/60 border-zinc-800 text-zinc-400 hover:text-zinc-200 hover:bg-zinc-900"
                         }`}
                       >
-                        <span className="flex items-center gap-1">
-                          <Maximize2 className="w-3 h-3" />
-                          {zoomCorner ? "Full view" : "Zoom 3.5×"}
-                        </span>
+                        <Maximize2 className="w-3.5 h-3.5" />
+                        {zoomCorner ? "Full view" : "Zoom 3.5×"}
                       </button>
 
                       <button
                         onClick={() => setShowTargetBox(!showTargetBox)}
-                        className={`px-2.5 py-1 rounded-md border text-xs transition ${
+                        className={`py-1.5 px-2.5 rounded-lg border text-xs transition flex items-center justify-center gap-1.5 ${
                           showTargetBox
                             ? "bg-red-500/10 border-red-500/40 text-red-400"
                             : "bg-zinc-950/60 border-zinc-800 text-zinc-400 hover:text-zinc-200 hover:bg-zinc-900"
                         }`}
                         title="Toggle target box overlay"
                       >
-                        <span className="flex items-center gap-1">
-                          <Crosshair className="w-3 h-3" />
-                          Target box
-                        </span>
+                        <Crosshair className="w-3.5 h-3.5" />
+                        Target box
                       </button>
                     </div>
-
-                    <div className="flex items-center gap-2">
-                      {selectedItem.status === "pending" && (
-                        <button
-                          onClick={() => processSingleItem(selectedItem.id)}
-                          disabled={isProcessing}
-                          className="px-3 py-1 rounded-md bg-white hover:bg-zinc-200 text-zinc-950 font-medium text-xs transition shadow-sm"
-                        >
-                          Clean this image
-                        </button>
-                      )}
-
-                      {selectedItem.blob && (
-                        <button
-                          onClick={() => saveAs(selectedItem.blob!, `clean_${selectedItem.name}`)}
-                          className="px-3 py-1 rounded-md bg-zinc-800 hover:bg-zinc-700 text-zinc-200 flex items-center gap-1.5 font-medium transition"
-                        >
-                          <Download className="w-3 h-3" />
-                          Download
-                        </button>
-                      )}
-                    </div>
                   </div>
-                </div>
 
-                {/* Right Col: Custom Editor Controls Panel (Only if enabled and in Advanced Mode) */}
-                {enableAdvancedControls && workMode === "advanced" && (
-                  <div className="bg-zinc-900/50 border border-zinc-800/80 rounded-2xl p-4 shadow-xl flex flex-col gap-3.5">
-                    <div className="flex items-center justify-between border-b border-zinc-800/80 pb-2.5">
-                      <div className="flex items-center gap-1.5 text-xs font-medium text-zinc-200">
-                        <Sliders className="w-3.5 h-3.5 text-zinc-400" />
-                        Custom Coordinates
-                      </div>
-                      <span className="text-[10px] text-zinc-500 font-mono">
-                        {selectedItem.width}×{selectedItem.height}
-                      </span>
-                    </div>
-
-                    <div className="flex flex-col gap-3 text-xs">
-                      {/* X Position */}
-                      <div>
-                        <div className="flex justify-between text-zinc-400 mb-1 text-[11px]">
-                          <span>X Position</span>
-                          <span className="font-mono text-zinc-200">{selectedItem.box.x} px</span>
+                  {/* Advanced Coordinates & Fine-tuning (Only if enabled in Settings) */}
+                  {enableAdvancedControls && (
+                    <div className="pt-2.5 border-t border-zinc-800/80 flex flex-col gap-3">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-1.5 text-xs font-medium text-zinc-200">
+                          <Sliders className="w-3.5 h-3.5 text-zinc-400" />
+                          Advanced Coordinates
                         </div>
-                        <div className="flex items-center gap-2">
-                          <input
-                            type="range"
-                            min="0"
-                            max={Math.max(100, selectedItem.width - selectedItem.box.width)}
-                            value={selectedItem.box.x}
-                            onChange={(e) => updateSelectedBox({ x: Number(e.target.value) })}
-                            className="flex-1 accent-white"
-                          />
-                          <input
-                            type="number"
-                            value={selectedItem.box.x}
-                            onChange={(e) =>
-                              updateSelectedBox({ x: parseInt(e.target.value) || 0 })
-                            }
-                            className="w-14 bg-zinc-950 border border-zinc-800 rounded px-1.5 py-0.5 text-right text-zinc-200 font-mono text-[11px]"
-                          />
-                        </div>
+                        <span className="text-[10px] text-zinc-500 font-mono">
+                          {selectedItem.width}×{selectedItem.height}
+                        </span>
                       </div>
 
-                      {/* Y Position */}
-                      <div>
-                        <div className="flex justify-between text-zinc-400 mb-1 text-[11px]">
-                          <span>Y Position</span>
-                          <span className="font-mono text-zinc-200">{selectedItem.box.y} px</span>
+                      <div className="flex flex-col gap-2.5 text-xs">
+                        {/* X Position */}
+                        <div>
+                          <div className="flex justify-between text-zinc-400 mb-1 text-[11px]">
+                            <span>X Position</span>
+                            <span className="font-mono text-zinc-200">{selectedItem.box.x} px</span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="range"
+                              min="0"
+                              max={Math.max(100, selectedItem.width - selectedItem.box.width)}
+                              value={selectedItem.box.x}
+                              onChange={(e) => updateSelectedBox({ x: Number(e.target.value) })}
+                              className="flex-1 accent-white"
+                            />
+                            <input
+                              type="number"
+                              value={selectedItem.box.x}
+                              onChange={(e) =>
+                                updateSelectedBox({ x: parseInt(e.target.value) || 0 })
+                              }
+                              className="w-14 bg-zinc-950 border border-zinc-800 rounded px-1.5 py-0.5 text-right text-zinc-200 font-mono text-[11px]"
+                            />
+                          </div>
                         </div>
-                        <div className="flex items-center gap-2">
-                          <input
-                            type="range"
-                            min="0"
-                            max={Math.max(100, selectedItem.height - selectedItem.box.height)}
-                            value={selectedItem.box.y}
-                            onChange={(e) => updateSelectedBox({ y: Number(e.target.value) })}
-                            className="flex-1 accent-white"
-                          />
-                          <input
-                            type="number"
-                            value={selectedItem.box.y}
-                            onChange={(e) =>
-                              updateSelectedBox({ y: parseInt(e.target.value) || 0 })
-                            }
-                            className="w-14 bg-zinc-950 border border-zinc-800 rounded px-1.5 py-0.5 text-right text-zinc-200 font-mono text-[11px]"
-                          />
-                        </div>
-                      </div>
 
-                      {/* Size */}
-                      <div>
-                        <div className="flex justify-between text-zinc-400 mb-1 text-[11px]">
-                          <span>Size (W × H)</span>
-                          <span className="font-mono text-zinc-200">
-                            {selectedItem.box.width} × {selectedItem.box.height} px
-                          </span>
+                        {/* Y Position */}
+                        <div>
+                          <div className="flex justify-between text-zinc-400 mb-1 text-[11px]">
+                            <span>Y Position</span>
+                            <span className="font-mono text-zinc-200">{selectedItem.box.y} px</span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="range"
+                              min="0"
+                              max={Math.max(100, selectedItem.height - selectedItem.box.height)}
+                              value={selectedItem.box.y}
+                              onChange={(e) => updateSelectedBox({ y: Number(e.target.value) })}
+                              className="flex-1 accent-white"
+                            />
+                            <input
+                              type="number"
+                              value={selectedItem.box.y}
+                              onChange={(e) =>
+                                updateSelectedBox({ y: parseInt(e.target.value) || 0 })
+                              }
+                              className="w-14 bg-zinc-950 border border-zinc-800 rounded px-1.5 py-0.5 text-right text-zinc-200 font-mono text-[11px]"
+                            />
+                          </div>
                         </div>
-                        <div className="flex items-center gap-2">
-                          <input
-                            type="range"
-                            min="16"
-                            max="200"
-                            value={selectedItem.box.width}
-                            onChange={(e) => {
-                              const val = Number(e.target.value);
-                              updateSelectedBox({ width: val, height: val });
-                            }}
-                            className="flex-1 accent-white"
-                          />
-                          <input
-                            type="number"
-                            value={selectedItem.box.width}
-                            onChange={(e) => {
-                              const val = parseInt(e.target.value) || 50;
-                              updateSelectedBox({ width: val, height: val });
-                            }}
-                            className="w-14 bg-zinc-950 border border-zinc-800 rounded px-1.5 py-0.5 text-right text-zinc-200 font-mono text-[11px]"
-                          />
-                        </div>
-                      </div>
 
-                      {/* Mask Padding */}
-                      <div>
-                        <div className="flex justify-between text-zinc-400 mb-1 text-[11px]">
-                          <span>Padding Expansion</span>
-                          <span className="font-mono text-zinc-200">
-                            +{selectedItem.box.grow} px
-                          </span>
+                        {/* Size */}
+                        <div>
+                          <div className="flex justify-between text-zinc-400 mb-1 text-[11px]">
+                            <span>Size (W × H)</span>
+                            <span className="font-mono text-zinc-200">
+                              {selectedItem.box.width} × {selectedItem.box.height} px
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="range"
+                              min="16"
+                              max="200"
+                              value={selectedItem.box.width}
+                              onChange={(e) => {
+                                const val = Number(e.target.value);
+                                updateSelectedBox({ width: val, height: val });
+                              }}
+                              className="flex-1 accent-white"
+                            />
+                            <input
+                              type="number"
+                              value={selectedItem.box.width}
+                              onChange={(e) => {
+                                const val = parseInt(e.target.value) || 50;
+                                updateSelectedBox({ width: val, height: val });
+                              }}
+                              className="w-14 bg-zinc-950 border border-zinc-800 rounded px-1.5 py-0.5 text-right text-zinc-200 font-mono text-[11px]"
+                            />
+                          </div>
                         </div>
-                        <div className="flex items-center gap-2">
-                          <input
-                            type="range"
-                            min="0"
-                            max="8"
-                            value={selectedItem.box.grow}
-                            onChange={(e) => updateSelectedBox({ grow: Number(e.target.value) })}
-                            className="flex-1 accent-white"
-                          />
-                          <span className="text-[10px] text-zinc-500 w-12 text-right font-mono">
-                            {selectedItem.box.grow} px
-                          </span>
-                        </div>
-                      </div>
 
-                      {/* Tone Adjustment (Lighten / Darken) */}
-                      <div>
-                        <div className="flex justify-between text-zinc-400 mb-1 text-[11px]">
-                          <span>Tone (Lighten / Darken)</span>
-                          <span
-                            className={`font-mono text-[11px] ${
-                              (selectedItem.box.tone || 0) > 0
-                                ? "text-amber-300"
+                        {/* Mask Padding */}
+                        <div>
+                          <div className="flex justify-between text-zinc-400 mb-1 text-[11px]">
+                            <span>Padding Expansion</span>
+                            <span className="font-mono text-zinc-200">
+                              +{selectedItem.box.grow} px
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="range"
+                              min="0"
+                              max="8"
+                              value={selectedItem.box.grow}
+                              onChange={(e) => updateSelectedBox({ grow: Number(e.target.value) })}
+                              className="flex-1 accent-white"
+                            />
+                            <span className="text-[10px] text-zinc-500 w-12 text-right font-mono">
+                              {selectedItem.box.grow} px
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Tone Adjustment (Lighten / Darken) */}
+                        <div>
+                          <div className="flex justify-between text-zinc-400 mb-1 text-[11px]">
+                            <span>Tone (Lighten / Darken)</span>
+                            <span
+                              className={`font-mono text-[11px] ${
+                                (selectedItem.box.tone || 0) > 0
+                                  ? "text-amber-300"
+                                  : (selectedItem.box.tone || 0) < 0
+                                  ? "text-blue-300"
+                                  : "text-zinc-200"
+                              }`}
+                            >
+                              {(selectedItem.box.tone || 0) > 0
+                                ? `+${selectedItem.box.tone}% Light`
                                 : (selectedItem.box.tone || 0) < 0
-                                ? "text-blue-300"
-                                : "text-zinc-200"
-                            }`}
-                          >
-                            {(selectedItem.box.tone || 0) > 0
-                              ? `+${selectedItem.box.tone}% Light`
-                              : (selectedItem.box.tone || 0) < 0
-                              ? `${selectedItem.box.tone}% Dark`
-                              : "0% Neutral"}
-                          </span>
+                                ? `${selectedItem.box.tone}% Dark`
+                                : "0% Neutral"}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="range"
+                              min="-50"
+                              max="50"
+                              step="1"
+                              value={selectedItem.box.tone || 0}
+                              onChange={(e) => updateSelectedBox({ tone: Number(e.target.value) })}
+                              className="flex-1 accent-white"
+                            />
+                            <button
+                              onClick={() => updateSelectedBox({ tone: 0 })}
+                              className="text-[10px] text-zinc-500 hover:text-zinc-300 w-12 text-right font-mono"
+                              title="Reset tone to 0% neutral"
+                            >
+                              Reset
+                            </button>
+                          </div>
                         </div>
-                        <div className="flex items-center gap-2">
-                          <input
-                            type="range"
-                            min="-50"
-                            max="50"
-                            step="1"
-                            value={selectedItem.box.tone || 0}
-                            onChange={(e) => updateSelectedBox({ tone: Number(e.target.value) })}
-                            className="flex-1 accent-white"
-                          />
-                          <button
-                            onClick={() => updateSelectedBox({ tone: 0 })}
-                            className="text-[10px] text-zinc-500 hover:text-zinc-300 w-12 text-right font-mono"
-                            title="Reset tone to 0% neutral"
-                          >
-                            Reset
-                          </button>
+
+                        {/* Presets */}
+                        <div className="pt-2 border-t border-zinc-800">
+                          <div className="grid grid-cols-2 gap-1.5">
+                            <button
+                              onClick={() => {
+                                const def = getScaledWatermark(selectedItem.width, selectedItem.height);
+                                updateSelectedBox(def);
+                              }}
+                              className="py-1 px-2 rounded bg-zinc-800/80 hover:bg-zinc-700 text-zinc-300 border border-zinc-700/80 text-[11px] text-center"
+                            >
+                              Reset Corner
+                            </button>
+                            <button
+                              onClick={() => {
+                                updateSelectedBox({
+                                  x: 32,
+                                  y: selectedItem.height - selectedItem.box.height - 32,
+                                });
+                              }}
+                              className="py-1 px-2 rounded bg-zinc-800/80 hover:bg-zinc-700 text-zinc-300 border border-zinc-700/80 text-[11px] text-center"
+                            >
+                              Bottom-Left
+                            </button>
+                          </div>
                         </div>
-                      </div>
 
-                      {/* Presets */}
-                      <div className="pt-2 border-t border-zinc-800">
-                        <div className="grid grid-cols-2 gap-1.5">
-                          <button
-                            onClick={() => {
-                              const def = getScaledWatermark(selectedItem.width, selectedItem.height);
-                              updateSelectedBox(def);
-                            }}
-                            className="py-1 px-2 rounded bg-zinc-800/80 hover:bg-zinc-700 text-zinc-300 border border-zinc-700/80 text-[11px] text-center"
-                          >
-                            Reset Corner
-                          </button>
-                          <button
-                            onClick={() => {
-                              updateSelectedBox({
-                                x: 32,
-                                y: selectedItem.height - selectedItem.box.height - 32,
-                              });
-                            }}
-                            className="py-1 px-2 rounded bg-zinc-800/80 hover:bg-zinc-700 text-zinc-300 border border-zinc-700/80 text-[11px] text-center"
-                          >
-                            Bottom-Left
-                          </button>
-                        </div>
-                      </div>
-
-                      {/* Action Buttons for this Image */}
-                      <div className="flex flex-col gap-1.5 pt-2 border-t border-zinc-800">
-                        <button
-                          onClick={() => processSingleItem(selectedItem.id)}
-                          className="w-full py-2 rounded-lg bg-white hover:bg-zinc-200 text-zinc-950 font-medium text-xs transition shadow-sm"
-                        >
-                          Re-clean this image
-                        </button>
-
+                        {/* Apply to All */}
                         <button
                           onClick={applyCoordinatesToAll}
                           className="w-full py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 border border-zinc-700 font-medium text-xs transition flex items-center justify-center gap-1.5"
@@ -1076,52 +1031,84 @@ export default function App() {
                         </button>
                       </div>
                     </div>
+                  )}
+                </div>
+              )}
+
+              {/* Card 2: Queue / File Manager */}
+              <div className="bg-zinc-900/50 border border-zinc-800/80 rounded-2xl p-4 shadow-xl flex flex-col gap-3">
+                <div className="flex items-center justify-between border-b border-zinc-800/80 pb-2.5">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-medium text-zinc-200">Queue ({items.length})</span>
+                    {isProcessing && (
+                      <Loader2 className="w-3 h-3 animate-spin text-zinc-400" />
+                    )}
                   </div>
-                )}
-              </div>
-            )}
 
-            {/* Batch Grid / File Queue */}
-            <div className="bg-zinc-900/40 border border-zinc-800 rounded-xl p-3.5 shadow-sm flex flex-col gap-2.5">
-              <div className="text-xs font-medium text-zinc-300 flex items-center justify-between">
-                <span>Queue ({items.length})</span>
-                {isProcessing && (
-                  <span className="text-[11px] font-normal text-zinc-400 flex items-center gap-1.5">
-                    <Loader2 className="w-3 h-3 animate-spin" /> Processing...
-                  </span>
-                )}
-              </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => fileInputRef.current?.click()}
+                      className="px-2.5 py-1 rounded-md bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium flex items-center gap-1 transition"
+                    >
+                      <Upload className="w-3 h-3" />
+                      Add
+                    </button>
+                    <button
+                      onClick={clearAll}
+                      disabled={isProcessing}
+                      className="text-zinc-500 hover:text-red-400 text-xs transition"
+                    >
+                      Clear
+                    </button>
+                  </div>
+                </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2 max-h-[220px] overflow-y-auto pr-1">
-                {items.map((it) => (
-                  <div
-                    key={it.id}
-                    onClick={() => setSelectedId(it.id)}
-                    className={`p-2 rounded-lg border text-xs flex flex-col gap-1 cursor-pointer transition ${
-                      selectedId === it.id
-                        ? "bg-zinc-800/90 border-zinc-500 shadow-sm text-white"
-                        : "bg-zinc-950/40 border-zinc-800/80 hover:border-zinc-700 text-zinc-400 hover:text-zinc-200"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="font-medium text-[11px] truncate" title={it.name}>
-                        {it.name}
-                      </span>
-                      {it.status === "done" && (
-                        <CheckCircle2 className="w-3 h-3 text-emerald-400 shrink-0" />
-                      )}
-                      {it.status === "processing" && (
-                        <Loader2 className="w-3 h-3 animate-spin text-zinc-400 shrink-0" />
-                      )}
-                      {it.status === "pending" && (
-                        <span className="w-1.5 h-1.5 rounded-full bg-zinc-600 shrink-0" />
-                      )}
+                {/* Scrollable list of images */}
+                <div className="flex flex-col gap-1.5 max-h-[300px] overflow-y-auto pr-1">
+                  {items.map((it) => (
+                    <div
+                      key={it.id}
+                      onClick={() => setSelectedId(it.id)}
+                      className={`p-2 rounded-xl border text-xs flex items-center justify-between gap-2.5 cursor-pointer transition ${
+                        selectedId === it.id
+                          ? "bg-zinc-800/90 border-zinc-500 shadow-sm text-white"
+                          : "bg-zinc-950/40 border-zinc-800/80 hover:border-zinc-700 text-zinc-400 hover:text-zinc-200"
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        {it.previewUrl || it.originalUrl ? (
+                          <img
+                            src={it.previewUrl || it.originalUrl}
+                            alt=""
+                            className="w-9 h-9 rounded object-cover bg-black border border-zinc-800 shrink-0"
+                          />
+                        ) : (
+                          <div className="w-9 h-9 rounded bg-zinc-800 shrink-0" />
+                        )}
+                        <div className="flex flex-col min-w-0">
+                          <span className="font-medium text-[11px] truncate max-w-[170px]" title={it.name}>
+                            {it.name}
+                          </span>
+                          <span className="text-[10px] text-zinc-500 font-mono">
+                            {it.width ? `${it.width}×${it.height}` : ""}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="shrink-0 flex items-center gap-1">
+                        {it.status === "done" && (
+                          <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                        )}
+                        {it.status === "processing" && (
+                          <Loader2 className="w-4 h-4 animate-spin text-zinc-400" />
+                        )}
+                        {it.status === "pending" && (
+                          <span className="w-2 h-2 rounded-full bg-zinc-600" />
+                        )}
+                      </div>
                     </div>
-                    <span className="text-[10px] text-zinc-500 font-mono">
-                      {it.width ? `${it.width}×${it.height}` : ""}
-                    </span>
-                  </div>
-                ))}
+                  ))}
+                </div>
               </div>
             </div>
           </div>
