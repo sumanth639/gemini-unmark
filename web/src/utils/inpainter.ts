@@ -20,7 +20,7 @@ export const DEFAULT_PRESET = {
   x: 1254,
   y: 646,
   width: 50,
-  height: 50,
+  height: 54,
   grow: 3,
   strength: 5,
 };

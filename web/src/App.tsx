@@ -53,6 +53,7 @@ export function App() {
   const [zoomCorner, setZoomCorner] = useState(false);
   const [editorMode, setEditorMode] = useState<"preview" | "adjust">("preview");
   const [workMode, setWorkMode] = useState<"auto" | "advanced">("auto");
+  const [showTargetBox, setShowTargetBox] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -78,37 +79,74 @@ export function App() {
     });
   };
 
-  // Handle file addition
-  const handleFiles = useCallback(async (files: FileList | File[]) => {
-    const validFiles = Array.from(files).filter((f) =>
-      /\.(png|jpe?g|webp|bmp)$/i.test(f.name)
-    );
-    if (!validFiles.length) return;
+  // Handle file addition with automatic instant processing
+  const handleFiles = useCallback(
+    async (files: FileList | File[]) => {
+      const validFiles = Array.from(files).filter((f) =>
+        /\.(png|jpe?g|webp|bmp)$/i.test(f.name)
+      );
+      if (!validFiles.length) return;
 
-    const newItems: ProcessedItem[] = [];
+      const newItems: ProcessedItem[] = [];
 
-    for (const file of validFiles) {
-      const dims = await getImageDimensions(file);
-      const autoBox = getScaledWatermark(dims.width, dims.height);
+      for (const file of validFiles) {
+        const dims = await getImageDimensions(file);
+        const autoBox = getScaledWatermark(dims.width, dims.height);
 
-      newItems.push({
-        id: `${file.name}-${file.lastModified}-${Math.random()}`,
-        file,
-        name: file.name,
-        size: file.size,
-        width: dims.width,
-        height: dims.height,
-        status: "pending",
-        box: autoBox,
-        originalUrl: URL.createObjectURL(file),
-      });
-    }
+        newItems.push({
+          id: `${file.name}-${file.lastModified}-${Math.random().toString(36).slice(2, 7)}`,
+          file,
+          name: file.name,
+          size: file.size,
+          width: dims.width,
+          height: dims.height,
+          status: "pending",
+          box: autoBox,
+          originalUrl: URL.createObjectURL(file),
+        });
+      }
 
-    setItems((prev) => [...prev, ...newItems]);
-    if (!selectedId && newItems.length > 0) {
-      setSelectedId(newItems[0].id);
-    }
-  }, [selectedId]);
+      setItems((prev) => [...prev, ...newItems]);
+      if (!selectedId && newItems.length > 0) {
+        setSelectedId(newItems[0].id);
+      }
+
+      // Automatically clean all new images immediately in background
+      setIsProcessing(true);
+      for (const item of newItems) {
+        setItems((prev) =>
+          prev.map((it) => (it.id === item.id ? { ...it, status: "processing" } : it))
+        );
+
+        try {
+          const result = await processImageFile(item.file, item.box, exportFormat, quality);
+          setItems((prev) =>
+            prev.map((it) =>
+              it.id === item.id
+                ? {
+                    ...it,
+                    status: "done",
+                    previewUrl: result.previewUrl,
+                    blob: result.blob,
+                    durationMs: result.durationMs,
+                  }
+                : it
+            )
+          );
+        } catch (err: any) {
+          setItems((prev) =>
+            prev.map((it) =>
+              it.id === item.id
+                ? { ...it, status: "error", error: err.message || "Failed" }
+                : it
+            )
+          );
+        }
+      }
+      setIsProcessing(false);
+    },
+    [selectedId, exportFormat, quality]
+  );
 
   // Drag and drop handlers
   const onDrop = useCallback(
@@ -575,76 +613,99 @@ export function App() {
                   </div>
 
                   {/* Viewer / Interactive Editor Area */}
-                  <div className="relative w-full h-[460px] bg-black/60 rounded-2xl overflow-hidden select-none border border-gray-800/80 flex items-center justify-center">
-                    {editorMode === "preview" && selectedItem.previewUrl ? (
-                      <div className="relative w-full h-full flex items-center justify-center overflow-hidden">
-                        {/* Before (Original) Image */}
-                        <img
-                          src={selectedItem.originalUrl}
-                          alt="Original"
-                          className={`absolute max-w-full max-h-full object-contain pointer-events-none transition-transform duration-200 ${
-                            zoomCorner ? "scale-[3.5] origin-bottom-right" : ""
-                          }`}
-                        />
+                  <div className="relative w-full h-[480px] bg-black/90 rounded-2xl overflow-hidden select-none border border-gray-800/80 flex items-center justify-center p-3">
+                    {/* Inner Image Frame: sizes directly with the image */}
+                    <div
+                      className={`relative inline-block max-w-full max-h-full transition-transform duration-200 ${
+                        zoomCorner ? "scale-[3.5] origin-bottom-right" : ""
+                      }`}
+                      onClick={(e) => {
+                        if (editorMode !== "adjust") return;
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        if (rect.width <= 0 || rect.height <= 0) return;
+                        const clickX = (e.clientX - rect.left) / rect.width;
+                        const clickY = (e.clientY - rect.top) / rect.height;
+                        const newX = Math.round(
+                          Math.max(
+                            0,
+                            Math.min(
+                              selectedItem.width - selectedItem.box.width,
+                              clickX * selectedItem.width - selectedItem.box.width / 2
+                            )
+                          )
+                        );
+                        const newY = Math.round(
+                          Math.max(
+                            0,
+                            Math.min(
+                              selectedItem.height - selectedItem.box.height,
+                              clickY * selectedItem.height - selectedItem.box.height / 2
+                            )
+                          )
+                        );
+                        updateSelectedBox({ x: newX, y: newY });
+                      }}
+                    >
+                      {/* Base Original Image */}
+                      <img
+                        src={selectedItem.originalUrl}
+                        alt="Original"
+                        className="max-h-[440px] max-w-full w-auto h-auto block select-none pointer-events-none rounded-sm shadow-2xl"
+                      />
 
-                        {/* After (Cleaned) Image with clip-path */}
+                      {/* Cleaned Image Overlay with Split Slider */}
+                      {selectedItem.previewUrl && (
                         <div
-                          className="absolute inset-0 flex items-center justify-center pointer-events-none overflow-hidden"
-                          style={{ clipPath: `inset(0 0 0 ${splitPos}%)` }}
+                          className="absolute inset-0 overflow-hidden pointer-events-none select-none"
+                          style={{
+                            clipPath:
+                              editorMode === "preview"
+                                ? `inset(0 0 0 ${splitPos}%)`
+                                : "none",
+                            opacity: editorMode === "preview" ? 1 : 0,
+                          }}
                         >
                           <img
                             src={selectedItem.previewUrl}
                             alt="Cleaned"
-                            className={`max-w-full max-h-full object-contain transition-transform duration-200 ${
-                              zoomCorner ? "scale-[3.5] origin-bottom-right" : ""
-                            }`}
+                            className="w-full h-full object-fill block select-none pointer-events-none rounded-sm"
                           />
                         </div>
+                      )}
 
-                        {/* Split Divider Handle */}
-                        <div
-                          className="absolute top-0 bottom-0 w-0.5 bg-white shadow-[0_0_10px_rgba(255,255,255,0.7)] cursor-ew-resize z-20 flex items-center justify-center"
-                          style={{ left: `${splitPos}%` }}
-                        >
-                          <div className="w-6 h-6 rounded-full bg-white text-gray-900 shadow-xl flex items-center justify-center text-[10px] font-bold">
-                            ↔
-                          </div>
-                        </div>
-
-                        {/* Interactive Drag Overlay */}
-                        <input
-                          type="range"
-                          min="0"
-                          max="100"
-                          value={splitPos}
-                          onChange={(e) => setSplitPos(Number(e.target.value))}
-                          className="absolute inset-0 w-full h-full opacity-0 cursor-ew-resize z-30"
-                        />
-
-                        <span className="absolute top-3 left-3 bg-black/70 backdrop-blur text-gray-300 text-[11px] px-2.5 py-1 rounded-md font-mono border border-white/10 z-10 pointer-events-none">
-                          Before (Original)
-                        </span>
-                        <span className="absolute top-3 right-3 bg-indigo-600/80 backdrop-blur text-white text-[11px] px-2.5 py-1 rounded-md font-mono border border-indigo-400/20 z-10 pointer-events-none">
-                          After (Cleaned)
-                        </span>
-                      </div>
-                    ) : (
-                      /* Target Adjust Mode with interactive Box Overlay */
-                      <div className="relative w-full h-full flex items-center justify-center overflow-hidden">
-                        <img
-                          src={selectedItem.originalUrl}
-                          alt="Original"
-                          className={`max-w-full max-h-full object-contain pointer-events-none transition-transform duration-200 ${
-                            zoomCorner ? "scale-[3.5] origin-bottom-right" : ""
-                          }`}
-                        />
-
-                        {/* Visual Target Box Indicator */}
-                        {selectedItem.width > 0 && selectedItem.height > 0 && (
+                      {/* Split Divider Handle (Only active and visible in Before/After preview mode when cleaned preview exists) */}
+                      {editorMode === "preview" && selectedItem.previewUrl && (
+                        <>
                           <div
-                            className={`absolute pointer-events-none border-2 border-red-500 bg-red-500/20 transition-all ${
-                              zoomCorner ? "scale-[3.5] origin-bottom-right" : ""
-                            }`}
+                            className="absolute top-0 bottom-0 w-0.5 bg-white shadow-[0_0_12px_rgba(255,255,255,0.95)] z-20 flex items-center justify-center pointer-events-none"
+                            style={{ left: `${splitPos}%` }}
+                          >
+                            <div className="w-6 h-6 rounded-full bg-white text-gray-900 shadow-xl flex items-center justify-center text-[9px] font-bold">
+                              ↔
+                            </div>
+                          </div>
+
+                          {/* Range Slider for Split */}
+                          <input
+                            type="range"
+                            min="0"
+                            max="100"
+                            value={splitPos}
+                            onChange={(e) => setSplitPos(Number(e.target.value))}
+                            className="absolute inset-0 w-full h-full opacity-0 cursor-ew-resize z-30"
+                            title="Drag to compare Before (Original) and After (Cleaned)"
+                          />
+                        </>
+                      )}
+
+                      {/* Target Box Indicator: Shown when in Target Overlay mode (Adjust) OR if user toggled showTargetBox OR if image hasn't been cleaned yet */}
+                      {(editorMode === "adjust" ||
+                        showTargetBox ||
+                        (!selectedItem.previewUrl && selectedItem.status !== "processing")) &&
+                        selectedItem.width > 0 &&
+                        selectedItem.height > 0 && (
+                          <div
+                            className="absolute pointer-events-none border-2 border-red-500 bg-red-500/20 shadow-[0_0_12px_rgba(239,68,68,0.6)]"
                             style={{
                               left: `${(selectedItem.box.x / selectedItem.width) * 100}%`,
                               top: `${(selectedItem.box.y / selectedItem.height) * 100}%`,
@@ -658,26 +719,62 @@ export function App() {
                           </div>
                         )}
 
-                        <span className="absolute top-3 left-3 bg-black/70 backdrop-blur text-red-300 text-[11px] px-2.5 py-1 rounded-md font-mono border border-red-500/30 z-10 pointer-events-none">
-                          Watermark Target Box Preview
+                      {/* Loading Overlay when processing */}
+                      {selectedItem.status === "processing" && (
+                        <div className="absolute inset-0 bg-black/60 backdrop-blur-xs flex flex-col items-center justify-center gap-2 z-40 text-white rounded-sm">
+                          <Loader2 className="w-8 h-8 animate-spin text-indigo-400" />
+                          <span className="text-xs font-medium">Removing Watermark...</span>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Badges on viewer */}
+                    {editorMode === "preview" && selectedItem.previewUrl && (
+                      <>
+                        <span className="absolute top-3 left-3 bg-black/75 backdrop-blur text-gray-300 text-[11px] px-2.5 py-1 rounded-md font-mono border border-white/10 z-10 pointer-events-none">
+                          Before (Original)
                         </span>
-                      </div>
+                        <span className="absolute top-3 right-3 bg-indigo-600/80 backdrop-blur text-white text-[11px] px-2.5 py-1 rounded-md font-mono border border-indigo-400/20 z-10 pointer-events-none">
+                          After (Cleaned)
+                        </span>
+                      </>
+                    )}
+
+                    {editorMode === "adjust" && (
+                      <span className="absolute top-3 left-3 bg-black/75 backdrop-blur text-red-300 text-[11px] px-2.5 py-1 rounded-md font-mono border border-red-500/30 z-10 pointer-events-none">
+                        Target Overlay Mode (Click on image or use controls to reposition)
+                      </span>
                     )}
                   </div>
 
                   {/* Viewer Toolbar */}
-                  <div className="flex items-center justify-between text-xs pt-1">
-                    <button
-                      onClick={() => setZoomCorner(!zoomCorner)}
-                      className={`px-3 py-1.5 rounded-lg border flex items-center gap-1.5 transition ${
-                        zoomCorner
-                          ? "bg-indigo-600/30 border-indigo-500 text-indigo-300"
-                          : "bg-gray-800/60 border-gray-700 text-gray-400 hover:bg-gray-800"
-                      }`}
-                    >
-                      <Maximize2 className="w-3.5 h-3.5" />
-                      {zoomCorner ? "Full View" : "3.5× Watermark Zoom"}
-                    </button>
+                  <div className="flex items-center justify-between text-xs pt-1 flex-wrap gap-2">
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={() => setZoomCorner(!zoomCorner)}
+                        className={`px-3 py-1.5 rounded-lg border flex items-center gap-1.5 transition ${
+                          zoomCorner
+                            ? "bg-indigo-600/30 border-indigo-500 text-indigo-300"
+                            : "bg-gray-800/60 border-gray-700 text-gray-400 hover:bg-gray-800"
+                        }`}
+                      >
+                        <Maximize2 className="w-3.5 h-3.5" />
+                        {zoomCorner ? "Full View" : "3.5× Watermark Zoom"}
+                      </button>
+
+                      <button
+                        onClick={() => setShowTargetBox(!showTargetBox)}
+                        className={`px-3 py-1.5 rounded-lg border flex items-center gap-1.5 transition ${
+                          showTargetBox
+                            ? "bg-red-500/20 border-red-500/50 text-red-300"
+                            : "bg-gray-800/60 border-gray-700 text-gray-400 hover:bg-gray-800"
+                        }`}
+                        title="Toggle visible watermark bounding box overlay"
+                      >
+                        <Crosshair className="w-3.5 h-3.5" />
+                        {showTargetBox ? "Hide Target Box" : "Show Target Box"}
+                      </button>
+                    </div>
 
                     {selectedItem.blob && (
                       <button
