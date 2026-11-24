@@ -1,9 +1,9 @@
-"""Gemini Watermark Auto-Detector using multi-scale template matching and constellation geometry."""
+"""Gemini Watermark Auto-Detector with multi-variant, color/polarity, and 4-corner scale-invariant localization."""
 from __future__ import annotations
 
 from dataclasses import dataclass, asdict
 from pathlib import Path
-from typing import List, Optional, Tuple
+from typing import List, Optional, Tuple, Dict, Any
 import cv2
 import numpy as np
 
@@ -12,11 +12,13 @@ TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
 
 @dataclass
 class DetectedStar:
-    x: int
-    y: int
-    size: int
-    score: float
-    kind: str  # "large" or "small"
+    x: int  # Absolute center X
+    y: int  # Absolute center Y
+    size: int  # Star bounding diameter
+    score: float  # Normalized correlation score (0.0 to 1.0)
+    kind: str  # 'large' or 'small'
+    polarity: str = "light"  # 'light' (white/gray) or 'dark' (black/shadow)
+    estimated_alpha: float = 0.5  # Estimated watermark opacity [0.1, 1.0]
 
 
 @dataclass
@@ -25,11 +27,20 @@ class DetectionResult:
     stars: List[DetectedStar]
     bounding_box: Tuple[int, int, int, int]  # (x0, y0, x1, y1)
     confidence: float
+    variant: str = "none"  # 'dual_sparkle', 'single_large', 'single_small', or 'none'
+    corner: str = "bottom-right"  # 'bottom-right', 'bottom-left', 'top-right', 'top-left'
+    polarity: str = "light"  # 'light' or 'dark'
+    avg_alpha: float = 0.5
     mask: Optional[np.ndarray] = None
 
-    def to_dict(self):
+    def to_dict(self) -> Dict[str, Any]:
         return {
             "detected": self.detected,
+            "variant": self.variant,
+            "corner": self.corner,
+            "polarity": self.polarity,
+            "confidence": round(float(self.confidence), 4),
+            "avg_alpha": round(float(self.avg_alpha), 3),
             "stars": [asdict(s) for s in self.stars],
             "bounding_box": {
                 "x": self.bounding_box[0],
@@ -37,11 +48,10 @@ class DetectionResult:
                 "width": max(16, self.bounding_box[2] - self.bounding_box[0]),
                 "height": max(16, self.bounding_box[3] - self.bounding_box[1]),
             },
-            "confidence": round(float(self.confidence), 4),
         }
 
 
-# Base 50x50 concave 4-point star polygon
+# Base 50x50 concave 4-point star polygon matching Google Gemini watermark geometry
 STAR_POINTS_50 = np.array(
     [
         [25.0, 0.0],
@@ -62,7 +72,7 @@ STAR_POINTS_50 = np.array(
 
 
 def render_star_polygon(size: int) -> np.ndarray:
-    """Render a clean 4-point concave star mask of given size."""
+    """Render a clean 4-point concave star mask of given diameter."""
     scale = size / 50.0
     pts = np.round(STAR_POINTS_50 * scale).astype(np.int32)
     m = np.zeros((size, size), dtype=np.uint8)
@@ -71,7 +81,7 @@ def render_star_polygon(size: int) -> np.ndarray:
 
 
 class WatermarkDetector:
-    """Multi-scale template matching detector for Google Gemini sparkle watermarks."""
+    """Multi-scale, variant-aware, 4-corner detector for Google Gemini watermarks."""
 
     def __init__(self):
         lg_path = TEMPLATES_DIR / "sparkle_large.png"
@@ -93,38 +103,83 @@ class WatermarkDetector:
             self.t_sm_edges = cv2.Canny(render_star_polygon(48), 30, 100)
             self.sm_base_size = 48
 
+    def estimate_star_polarity_and_alpha(
+        self,
+        gray_img: np.ndarray,
+        cx: int,
+        cy: int,
+        size: int,
+    ) -> Tuple[str, float]:
+        """Estimate whether the watermark is light or dark, and its approximate alpha blending level."""
+        h, w = gray_img.shape
+        r = size // 2
+        x0, y0 = max(0, cx - r), max(0, cy - r)
+        x1, y1 = min(w, cx + r), min(h, cy + r)
+
+        if x1 - x0 < 8 or y1 - y0 < 8:
+            return "light", 0.5
+
+        patch = gray_img[y0:y1, x0:x1]
+        ph, pw = patch.shape
+        star_mask = cv2.resize(render_star_polygon(50), (pw, ph), interpolation=cv2.INTER_NEAREST)
+
+        star_pixels = patch[star_mask > 200]
+        bg_pixels = patch[star_mask == 0]
+
+        if len(star_pixels) == 0 or len(bg_pixels) == 0:
+            return "light", 0.5
+
+        star_mean = float(np.mean(star_pixels))
+        bg_mean = float(np.mean(bg_pixels))
+
+        diff = star_mean - bg_mean
+        polarity = "light" if diff >= 0 else "dark"
+
+        # Alpha estimate based on contrast difference relative to background
+        denom = max(1.0, (255.0 - bg_mean) if polarity == "light" else bg_mean)
+        alpha = float(np.clip(abs(diff) / denom, 0.15, 0.90))
+
+        return polarity, alpha
+
     def detect(
         self,
         img_bgr: np.ndarray,
-        threshold: float = 0.28,
+        threshold: float = 0.27,
         grow: int = 3,
+        scan_all_corners: bool = True,
     ) -> DetectionResult:
-        """Detect Gemini watermark(s) anywhere in image corners across resolutions.
+        """Locate Gemini watermark variants anywhere across resolutions.
 
-        Returns DetectionResult with detected stars, bounding box, and precise mask.
+        Returns DetectionResult with detected stars, variant type, corner, polarity, and exact mask.
         """
         h, w = img_bgr.shape[:2]
         base_scale = max(0.4, min(w, h) / 768.0)
 
-        # Gemini watermarks reside in bottom-right (or bottom-left) corner zones
+        # Dimension of corner search zones
         search_w = int(min(w, max(140, 220 * base_scale)))
         search_h = int(min(h, max(140, 220 * base_scale)))
 
-        # Candidate regions: bottom-right (primary), bottom-left (secondary)
+        gray_full = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2GRAY)
+
+        # Candidate corner regions in order of likelihood
         regions = [
             ("bottom-right", w - search_w, h - search_h, w, h),
             ("bottom-left", 0, h - search_h, search_w, h),
         ]
+        if scan_all_corners:
+            regions.extend([
+                ("top-right", w - search_w, 0, w, search_h),
+                ("top-left", 0, 0, search_w, search_h),
+            ])
 
         best_region_result: Optional[DetectionResult] = None
 
-        for name, rx0, ry0, rx1, ry1 in regions:
-            roi = img_bgr[ry0:ry1, rx0:rx1]
-            gray = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY)
-            edges = cv2.Canny(gray, 30, 100)
+        # Search scales from 0.7x to 1.35x around native resolution scale
+        scale_factors = [0.75, 0.85, 0.95, 1.0, 1.08, 1.20, 1.35]
 
-            # Search scales around the expected resolution scale
-            scale_factors = [0.80, 0.90, 1.0, 1.10, 1.25]
+        for corner_name, rx0, ry0, rx1, ry1 in regions:
+            roi_gray = gray_full[ry0:ry1, rx0:rx1]
+            edges = cv2.Canny(roi_gray, 30, 100)
 
             # 1. Match large star template
             best_lg: Optional[DetectedStar] = None
@@ -139,8 +194,15 @@ class WatermarkDetector:
                 if max_v > threshold and (best_lg is None or max_v > best_lg.score):
                     cx = rx0 + max_l[0] + sz // 2
                     cy = ry0 + max_l[1] + sz // 2
+                    pol, alph = self.estimate_star_polarity_and_alpha(gray_full, cx, cy, sz)
                     best_lg = DetectedStar(
-                        x=cx, y=cy, size=sz, score=float(max_v), kind="large"
+                        x=cx,
+                        y=cy,
+                        size=sz,
+                        score=float(max_v),
+                        kind="large",
+                        polarity=pol,
+                        estimated_alpha=alph,
                     )
 
             # 2. Match small star template
@@ -156,33 +218,49 @@ class WatermarkDetector:
                 if max_v > threshold and (best_sm is None or max_v > best_sm.score):
                     cx = rx0 + max_l[0] + sz // 2
                     cy = ry0 + max_l[1] + sz // 2
+                    pol, alph = self.estimate_star_polarity_and_alpha(gray_full, cx, cy, sz)
                     best_sm = DetectedStar(
-                        x=cx, y=cy, size=sz, score=float(max_v), kind="small"
+                        x=cx,
+                        y=cy,
+                        size=sz,
+                        score=float(max_v),
+                        kind="small",
+                        polarity=pol,
+                        estimated_alpha=alph,
                     )
 
             detected_stars: List[DetectedStar] = []
+            variant = "none"
 
             # Check for dual-star constellation ✨
             if best_lg and best_sm:
-                # In Gemini constellation, small star is ~down and to the right of large star
                 dx = best_sm.x - best_lg.x
                 dy = best_sm.y - best_lg.y
                 dist = np.hypot(dx, dy)
-                expected_dist = 42.0 * base_scale
-                # If geometrically consistent with the dual-sparkle logo:
-                if 15.0 * base_scale <= dist <= 75.0 * base_scale and dx >= 0 and dy >= 0:
+
+                # For bottom-right or top-left, secondary star is down-and-right from primary
+                is_constellation = 14.0 * base_scale <= dist <= 75.0 * base_scale and dx >= 0 and dy >= 0
+
+                if is_constellation:
                     detected_stars = [best_lg, best_sm]
-                elif best_sm.score > best_lg.score:
+                    variant = "dual_sparkle"
+                elif best_sm.score > best_lg.score + 0.10:
                     detected_stars = [best_sm]
-                else:
+                    variant = "single_small"
+                elif best_lg.score > best_sm.score + 0.10:
                     detected_stars = [best_lg]
+                    variant = "single_large"
+                else:
+                    detected_stars = [best_lg, best_sm]
+                    variant = "dual_sparkle"
             elif best_lg:
                 detected_stars = [best_lg]
+                variant = "single_large"
             elif best_sm:
                 detected_stars = [best_sm]
+                variant = "single_small"
 
             if detected_stars:
-                # Compute bounding box
                 min_x = min(s.x - s.size // 2 for s in detected_stars)
                 min_y = min(s.y - s.size // 2 for s in detected_stars)
                 max_x = max(s.x + s.size // 2 for s in detected_stars)
@@ -195,6 +273,8 @@ class WatermarkDetector:
                     min(h, max_y + pad),
                 )
                 conf = max(s.score for s in detected_stars)
+                avg_alpha = float(np.mean([s.estimated_alpha for s in detected_stars]))
+                polarity = detected_stars[0].polarity
 
                 # Generate precise mask
                 mask = np.zeros((h, w), dtype=np.uint8)
@@ -218,6 +298,10 @@ class WatermarkDetector:
                     stars=detected_stars,
                     bounding_box=bbox,
                     confidence=conf,
+                    variant=variant,
+                    corner=corner_name,
+                    polarity=polarity,
+                    avg_alpha=avg_alpha,
                     mask=mask,
                 )
 
@@ -227,7 +311,7 @@ class WatermarkDetector:
         if best_region_result is not None:
             return best_region_result
 
-        # Fallback if no watermark detected above threshold: default adaptive corner box
+        # Fallback if no watermark found above threshold: adaptive bottom-right corner box
         scale = base_scale
         bx0 = int(round(w - 138 * scale))
         by0 = int(round(h - 138 * scale))
@@ -267,5 +351,9 @@ class WatermarkDetector:
             stars=[],
             bounding_box=fallback_bbox,
             confidence=0.0,
+            variant="none",
+            corner="bottom-right",
+            polarity="light",
+            avg_alpha=0.5,
             mask=mask,
         )

@@ -113,9 +113,21 @@ export async function checkLocalLamaServer(customUrl?: string): Promise<{
 
 export interface DetectionApiResponse {
   detected: boolean;
-  stars: Array<{ x: number; y: number; size: number; score: number; kind: string }>;
-  bounding_box: { x: number; y: number; width: number; height: number };
+  variant?: "dual_sparkle" | "single_large" | "single_small" | "none" | "custom";
+  corner?: "bottom-right" | "bottom-left" | "top-right" | "top-left" | "custom";
+  polarity?: "light" | "dark";
   confidence: number;
+  avg_alpha?: number;
+  stars: Array<{
+    x: number;
+    y: number;
+    size: number;
+    score: number;
+    kind: string;
+    polarity?: string;
+    estimated_alpha?: number;
+  }>;
+  bounding_box: { x: number; y: number; width: number; height: number };
 }
 
 /**
@@ -548,4 +560,45 @@ export async function processImageFile(
     durationMs,
     engine: "In-Browser Client",
   };
+}
+
+/**
+ * Process a video file through the local server with audio preservation and temporal smoothing.
+ */
+export async function processVideoFile(
+  file: File,
+  grow = 3,
+  tone = 0,
+  mode: "hybrid" | "lama" | "reverse_alpha" = "hybrid"
+): Promise<{
+  blob: Blob;
+  previewUrl: string;
+  durationMs: number;
+  framesProcessed?: number;
+  fps?: number;
+}> {
+  const startTime = performance.now();
+  const formData = new FormData();
+  formData.append("file", file);
+  formData.append("mode", mode);
+  formData.append("grow", grow.toString());
+  formData.append("tone", tone.toString());
+
+  const res = await fetch(`${getApiBaseUrl()}/api/video/inpaint`, {
+    method: "POST",
+    body: formData,
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(errText || "Video inpainting failed");
+  }
+
+  const framesProcessed = parseInt(res.headers.get("X-Frames-Processed") || "0", 10);
+  const fps = parseFloat(res.headers.get("X-Processing-Fps") || "0.0");
+  const blob = await res.blob();
+  const previewUrl = URL.createObjectURL(blob);
+  const durationMs = Math.round(performance.now() - startTime);
+
+  return { blob, previewUrl, durationMs, framesProcessed, fps };
 }

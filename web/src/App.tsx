@@ -15,12 +15,16 @@ import {
   X,
   ChevronUp,
   ChevronDown,
+  Sparkles,
+  Video,
 } from "lucide-react";
 import JSZip from "jszip";
 import { saveAs } from "file-saver";
 import {
   processImageFile,
+  processVideoFile,
   type WatermarkConfig,
+  type DetectionApiResponse,
   DEFAULT_PRESET,
   getScaledWatermark,
   checkLocalLamaServer,
@@ -37,13 +41,15 @@ interface ProcessedItem {
   width: number;
   height: number;
   status: "pending" | "processing" | "done" | "error";
+  isVideo?: boolean;
   originalUrl?: string;
   previewUrl?: string;
   blob?: Blob;
   durationMs?: number;
-  engine?: "LaMa Neural AI" | "In-Browser Client";
+  engine?: string;
   error?: string;
   box: WatermarkConfig;
+  detection?: DetectionApiResponse | null;
 }
 
 export default function App() {
@@ -142,35 +148,64 @@ export default function App() {
     });
   };
 
-  // Handle file addition: queue images in pending state until user clicks start
+  // Handle file addition: queue images & videos in pending state until user clicks start
   const handleFiles = useCallback(
     async (files: FileList | File[]) => {
       const validFiles = Array.from(files).filter((f) =>
-        /\.(png|jpe?g|webp|bmp)$/i.test(f.name)
+        /\.(png|jpe?g|webp|bmp|mp4|mov|webm)$/i.test(f.name) ||
+        f.type.startsWith("image/") ||
+        f.type.startsWith("video/")
       );
       if (!validFiles.length) return;
 
       const newItems: ProcessedItem[] = [];
 
       for (const file of validFiles) {
-        const dims = await getImageDimensions(file);
+        const isVideo = /\.(mp4|mov|webm)$/i.test(file.name) || file.type.startsWith("video/");
+        let dims = { width: 1376, height: 768 };
+
+        if (isVideo) {
+          dims = await new Promise<{ width: number; height: number }>((resolve) => {
+            const video = document.createElement("video");
+            video.preload = "metadata";
+            const url = URL.createObjectURL(file);
+            video.onloadedmetadata = () => {
+              URL.revokeObjectURL(url);
+              resolve({ width: video.videoWidth || 1280, height: video.videoHeight || 720 });
+            };
+            video.onerror = () => {
+              URL.revokeObjectURL(url);
+              resolve({ width: 1280, height: 720 });
+            };
+            video.src = url;
+          });
+        } else {
+          dims = await getImageDimensions(file);
+        }
+
         let autoBox = getScaledWatermark(dims.width, dims.height);
+        let detResult: DetectionApiResponse | null = null;
 
         // Run multi-scale template matching detector
-        try {
-          const det = await detectWatermarkApi(file);
-          if (det && det.detected && det.confidence >= 0.25) {
-            autoBox = {
-              x: det.bounding_box.x,
-              y: det.bounding_box.y,
-              width: det.bounding_box.width,
-              height: det.bounding_box.height,
-              grow: 3,
-              tone: 0,
-            };
+        if (!isVideo) {
+          try {
+            const det = await detectWatermarkApi(file);
+            if (det) {
+              detResult = det;
+              if (det.detected && det.confidence >= 0.25) {
+                autoBox = {
+                  x: det.bounding_box.x,
+                  y: det.bounding_box.y,
+                  width: det.bounding_box.width,
+                  height: det.bounding_box.height,
+                  grow: 3,
+                  tone: 0,
+                };
+              }
+            }
+          } catch {
+            // Fallback to autoBox
           }
-        } catch {
-          // Fallback to autoBox
         }
 
         newItems.push({
@@ -181,7 +216,9 @@ export default function App() {
           width: dims.width,
           height: dims.height,
           status: "pending",
+          isVideo,
           box: autoBox,
+          detection: detResult,
           originalUrl: URL.createObjectURL(file),
         });
       }
@@ -216,31 +253,55 @@ export default function App() {
 
     try {
       const boxToUse = customBox || item.box;
-      const result = await processImageFile(
-        item.file,
-        boxToUse,
-        exportFormat,
-        quality,
-        engineMode
-      );
+      if (item.isVideo) {
+        const vRes = await processVideoFile(
+          item.file,
+          boxToUse.grow,
+          boxToUse.tone || 0,
+          "hybrid"
+        );
+        setItems((prev) =>
+          prev.map((it) =>
+            it.id === itemId
+              ? {
+                  ...it,
+                  status: "done",
+                  previewUrl: vRes.previewUrl,
+                  blob: vRes.blob,
+                  durationMs: vRes.durationMs,
+                  engine: "Video Temporal Inpainter (Audio Preserved)",
+                  box: boxToUse,
+                }
+              : it
+          )
+        );
+      } else {
+        const result = await processImageFile(
+          item.file,
+          boxToUse,
+          exportFormat,
+          quality,
+          engineMode
+        );
 
-      setItems((prev) =>
-        prev.map((it) =>
-          it.id === itemId
-            ? {
-                ...it,
-                status: "done",
-                width: result.width,
-                height: result.height,
-                previewUrl: result.previewUrl,
-                blob: result.blob,
-                durationMs: result.durationMs,
-                engine: result.engine,
-                box: boxToUse,
-              }
-            : it
-        )
-      );
+        setItems((prev) =>
+          prev.map((it) =>
+            it.id === itemId
+              ? {
+                  ...it,
+                  status: "done",
+                  width: result.width,
+                  height: result.height,
+                  previewUrl: result.previewUrl,
+                  blob: result.blob,
+                  durationMs: result.durationMs,
+                  engine: result.engine,
+                  box: boxToUse,
+                }
+              : it
+          )
+        );
+      }
     } catch (err: any) {
       setItems((prev) =>
         prev.map((it) =>
@@ -263,30 +324,53 @@ export default function App() {
       );
 
       try {
-        const result = await processImageFile(
-          item.file,
-          item.box,
-          exportFormat,
-          quality,
-          engineMode
-        );
+        if (item.isVideo) {
+          const vRes = await processVideoFile(
+            item.file,
+            item.box.grow,
+            item.box.tone || 0,
+            "hybrid"
+          );
+          setItems((prev) =>
+            prev.map((it) =>
+              it.id === item.id
+                ? {
+                    ...it,
+                    status: "done",
+                    previewUrl: vRes.previewUrl,
+                    blob: vRes.blob,
+                    durationMs: vRes.durationMs,
+                    engine: "Video Temporal Inpainter",
+                  }
+                : it
+            )
+          );
+        } else {
+          const result = await processImageFile(
+            item.file,
+            item.box,
+            exportFormat,
+            quality,
+            engineMode
+          );
 
-        setItems((prev) =>
-          prev.map((it) =>
-            it.id === item.id
-              ? {
-                  ...it,
-                  status: "done",
-                  width: result.width,
-                  height: result.height,
-                  previewUrl: result.previewUrl,
-                  blob: result.blob,
-                  durationMs: result.durationMs,
-                  engine: result.engine,
-                }
-              : it
-          )
-        );
+          setItems((prev) =>
+            prev.map((it) =>
+              it.id === item.id
+                ? {
+                    ...it,
+                    status: "done",
+                    width: result.width,
+                    height: result.height,
+                    previewUrl: result.previewUrl,
+                    blob: result.blob,
+                    durationMs: result.durationMs,
+                    engine: result.engine,
+                  }
+                : it
+            )
+          );
+        }
       } catch (err: any) {
         setItems((prev) =>
           prev.map((it) =>
@@ -431,7 +515,7 @@ export default function App() {
           ref={fileInputRef}
           type="file"
           multiple
-          accept="image/*"
+          accept="image/*,video/mp4,video/quicktime,video/webm"
           className="hidden"
           onChange={(e) => e.target.files && handleFiles(e.target.files)}
         />
@@ -579,17 +663,17 @@ export default function App() {
                 Drop Gemini or Imagen images here
               </h2>
               <p className="text-xs text-zinc-500 mt-1">
-                Batch processing supported · 1K, 2K, 4K resolutions (PNG, JPG, WebP)
+                Batch processing supported · Images & Videos (1K, 2K, 4K, MP4, WebM)
               </p>
             </div>
             <button className="mt-2 px-4 py-2 rounded-lg bg-white hover:bg-zinc-200 text-zinc-950 font-medium text-xs transition">
-              Select images
+              Select files
             </button>
             <input
               ref={fileInputRef}
               type="file"
               multiple
-              accept="image/*"
+              accept="image/*,video/mp4,video/quicktime,video/webm"
               className="hidden"
               onChange={(e) => e.target.files && handleFiles(e.target.files)}
             />
@@ -712,75 +796,88 @@ export default function App() {
                       updateSelectedBox({ x: newX, y: newY });
                     }}
                   >
-                    {/* Base Original Image */}
-                    <img
-                      src={selectedItem.originalUrl}
-                      alt="Original"
-                      className="max-h-[550px] max-w-full w-auto h-auto block select-none pointer-events-none rounded-sm"
-                    />
-
-                    {/* Cleaned Image Overlay with Split Slider */}
-                    {selectedItem.previewUrl && (
-                      <div
-                        className="absolute inset-0 overflow-hidden pointer-events-none select-none"
-                        style={{
-                          clipPath:
-                            editorMode === "preview"
-                              ? `inset(0 0 0 ${splitPos}%)`
-                              : "none",
-                          opacity: editorMode === "preview" ? 1 : 0,
-                        }}
-                      >
-                        <img
-                          src={selectedItem.previewUrl}
-                          alt="Cleaned"
-                          className="w-full h-full object-fill block select-none pointer-events-none rounded-sm"
-                        />
-                      </div>
-                    )}
-
-                    {/* Split Divider Handle */}
-                    {editorMode === "preview" && selectedItem.previewUrl && (
+                    {/* If Video File */}
+                    {selectedItem.isVideo ? (
+                      <video
+                        src={selectedItem.previewUrl || selectedItem.originalUrl}
+                        controls
+                        autoPlay
+                        loop
+                        className="max-h-[550px] max-w-full w-auto h-auto block rounded-sm shadow-lg"
+                      />
+                    ) : (
                       <>
-                        <div
-                          className="absolute top-0 bottom-0 w-px bg-white/90 shadow-[0_0_8px_rgba(255,255,255,0.8)] z-20 flex items-center justify-center pointer-events-none"
-                          style={{ left: `${splitPos}%` }}
-                        >
-                          <div className="w-5 h-5 rounded-full bg-white text-zinc-900 shadow-md flex items-center justify-center text-[8px] font-bold">
-                            ↔
-                          </div>
-                        </div>
-
-                        <input
-                          type="range"
-                          min="0"
-                          max="100"
-                          value={splitPos}
-                          onChange={(e) => setSplitPos(Number(e.target.value))}
-                          className="absolute inset-0 w-full h-full opacity-0 cursor-ew-resize z-30"
-                          title="Drag to compare"
+                        {/* Base Original Image */}
+                        <img
+                          src={selectedItem.originalUrl}
+                          alt="Original"
+                          className="max-h-[550px] max-w-full w-auto h-auto block select-none pointer-events-none rounded-sm"
                         />
+
+                        {/* Cleaned Image Overlay with Split Slider */}
+                        {selectedItem.previewUrl && (
+                          <div
+                            className="absolute inset-0 overflow-hidden pointer-events-none select-none"
+                            style={{
+                              clipPath:
+                                editorMode === "preview"
+                                  ? `inset(0 0 0 ${splitPos}%)`
+                                  : "none",
+                              opacity: editorMode === "preview" ? 1 : 0,
+                            }}
+                          >
+                            <img
+                              src={selectedItem.previewUrl}
+                              alt="Cleaned"
+                              className="w-full h-full object-fill block select-none pointer-events-none rounded-sm"
+                            />
+                          </div>
+                        )}
+
+                        {/* Split Divider Handle */}
+                        {editorMode === "preview" && selectedItem.previewUrl && (
+                          <>
+                            <div
+                              className="absolute top-0 bottom-0 w-px bg-white/90 shadow-[0_0_8px_rgba(255,255,255,0.8)] z-20 flex items-center justify-center pointer-events-none"
+                              style={{ left: `${splitPos}%` }}
+                            >
+                              <div className="w-5 h-5 rounded-full bg-white text-zinc-900 shadow-md flex items-center justify-center text-[8px] font-bold">
+                                ↔
+                              </div>
+                            </div>
+
+                            <input
+                              type="range"
+                              min="0"
+                              max="100"
+                              value={splitPos}
+                              onChange={(e) => setSplitPos(Number(e.target.value))}
+                              className="absolute inset-0 w-full h-full opacity-0 cursor-ew-resize z-30"
+                              title="Drag to compare"
+                            />
+                          </>
+                        )}
+
+                        {/* Target Box Indicator */}
+                        {(editorMode === "adjust" || showTargetBox) &&
+                          selectedItem.width > 0 &&
+                          selectedItem.height > 0 && (
+                            <div
+                              className="absolute pointer-events-none border border-red-500 bg-red-500/10 shadow-[0_0_8px_rgba(239,68,68,0.5)]"
+                              style={{
+                                left: `${(selectedItem.box.x / selectedItem.width) * 100}%`,
+                                top: `${(selectedItem.box.y / selectedItem.height) * 100}%`,
+                                width: `${(selectedItem.box.width / selectedItem.width) * 100}%`,
+                                height: `${(selectedItem.box.height / selectedItem.height) * 100}%`,
+                              }}
+                            >
+                              <div className="absolute -top-4 left-0 bg-red-600 text-white text-[8px] px-1 py-0.2 rounded font-mono shadow whitespace-nowrap">
+                                {selectedItem.box.width}×{selectedItem.box.height}
+                              </div>
+                            </div>
+                          )}
                       </>
                     )}
-
-                    {/* Target Box Indicator */}
-                    {(editorMode === "adjust" || showTargetBox) &&
-                      selectedItem.width > 0 &&
-                      selectedItem.height > 0 && (
-                        <div
-                          className="absolute pointer-events-none border border-red-500 bg-red-500/10 shadow-[0_0_8px_rgba(239,68,68,0.5)]"
-                          style={{
-                            left: `${(selectedItem.box.x / selectedItem.width) * 100}%`,
-                            top: `${(selectedItem.box.y / selectedItem.height) * 100}%`,
-                            width: `${(selectedItem.box.width / selectedItem.width) * 100}%`,
-                            height: `${(selectedItem.box.height / selectedItem.height) * 100}%`,
-                          }}
-                        >
-                          <div className="absolute -top-4 left-0 bg-red-600 text-white text-[8px] px-1 py-0.2 rounded font-mono shadow whitespace-nowrap">
-                            {selectedItem.box.width}×{selectedItem.box.height}
-                          </div>
-                        </div>
-                      )}
 
                     {/* Loading Overlay */}
                     {selectedItem.status === "processing" && (
@@ -822,6 +919,39 @@ export default function App() {
                     </span>
                   </div>
 
+                  {/* Watermark Auto-Detection Badge */}
+                  {selectedItem.detection?.detected ? (
+                    <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-zinc-950/70 border border-zinc-800 text-[11px] font-mono shadow-inner">
+                      <div className="flex items-center gap-1.5 text-zinc-200">
+                        <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                        <span className="font-semibold text-zinc-100">
+                          {selectedItem.detection.variant === "dual_sparkle"
+                            ? "Dual Sparkle"
+                            : selectedItem.detection.variant === "single_large"
+                            ? "Large Star"
+                            : "Small Star"}
+                        </span>
+                        <span className="text-zinc-600">·</span>
+                        <span className="capitalize text-zinc-400">
+                          {selectedItem.detection.corner?.replace("-", " ") || "Bottom Right"}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5 text-emerald-400">
+                        <span className="capitalize text-zinc-400">{selectedItem.detection.polarity || "Light"}</span>
+                        <span className="text-zinc-600">·</span>
+                        <span>{Math.round((selectedItem.detection.confidence || 0) * 100)}%</span>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-zinc-950/40 border border-zinc-850 text-[11px] text-zinc-400 font-mono">
+                      <span className="flex items-center gap-1.5">
+                        <Sparkles className="w-3.5 h-3.5 text-zinc-500" />
+                        {selectedItem.isVideo ? "Video Watermark Tracker" : "Adaptive Corner Box"}
+                      </span>
+                      <span className="text-zinc-500">Auto-Scaled</span>
+                    </div>
+                  )}
+
                   {/* Current Image Main Action */}
                   <div className="flex flex-col gap-2">
                     {selectedItem.status === "pending" && (
@@ -830,7 +960,7 @@ export default function App() {
                         disabled={isProcessing}
                         className="w-full py-2.5 rounded-lg bg-white hover:bg-zinc-200 text-zinc-950 font-semibold text-xs transition shadow-sm flex items-center justify-center gap-2"
                       >
-                        Clean this image
+                        {selectedItem.isVideo ? "Clean this video" : "Clean this image"}
                       </button>
                     )}
 
@@ -851,7 +981,7 @@ export default function App() {
                           className="flex-1 py-2.5 rounded-lg bg-white hover:bg-zinc-200 text-zinc-950 font-semibold text-xs flex items-center justify-center gap-1.5 transition shadow-sm"
                         >
                           <Download className="w-3.5 h-3.5" />
-                          Download image
+                          Download {selectedItem.isVideo ? "video" : "image"}
                         </button>
                         <button
                           onClick={() => processSingleItem(selectedItem.id)}
@@ -1199,7 +1329,11 @@ export default function App() {
                       }`}
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
-                        {it.previewUrl || it.originalUrl ? (
+                        {it.isVideo ? (
+                          <div className="w-9 h-9 rounded bg-zinc-800 border border-zinc-700 shrink-0 flex items-center justify-center text-zinc-300">
+                            <Video className="w-4 h-4 text-purple-400" />
+                          </div>
+                        ) : it.previewUrl || it.originalUrl ? (
                           <img
                             src={it.previewUrl || it.originalUrl}
                             alt=""
