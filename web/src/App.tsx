@@ -12,6 +12,7 @@ import {
   Crosshair,
   ArrowRightLeft,
   CopyCheck,
+  X,
 } from "lucide-react";
 import JSZip from "jszip";
 import { saveAs } from "file-saver";
@@ -284,6 +285,21 @@ export default function App() {
     });
     setItems([]);
     setSelectedId(null);
+  };
+
+  // Remove single item from queue
+  const removeItem = (id: string, e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    const item = items.find((it) => it.id === id);
+    if (item) {
+      if (item.originalUrl) URL.revokeObjectURL(item.originalUrl);
+      if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+    }
+    const remaining = items.filter((it) => it.id !== id);
+    setItems(remaining);
+    if (selectedId === id) {
+      setSelectedId(remaining.length > 0 ? remaining[0].id : null);
+    }
   };
 
   // Update box parameter for current selected item
@@ -1095,16 +1111,25 @@ export default function App() {
                         </div>
                       </div>
 
-                      <div className="shrink-0 flex items-center gap-1">
+                      <div className="shrink-0 flex items-center gap-1.5">
                         {it.status === "done" && (
-                          <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
                         )}
                         {it.status === "processing" && (
-                          <Loader2 className="w-4 h-4 animate-spin text-zinc-400" />
+                          <Loader2 className="w-3.5 h-3.5 animate-spin text-zinc-400" />
                         )}
                         {it.status === "pending" && (
-                          <span className="w-2 h-2 rounded-full bg-zinc-600" />
+                          <span className="w-1.5 h-1.5 rounded-full bg-zinc-600" />
                         )}
+
+                        <button
+                          onClick={(e) => removeItem(it.id, e)}
+                          disabled={isProcessing && it.status === "processing"}
+                          className="p-1 rounded-md text-zinc-500 hover:text-red-400 hover:bg-red-500/10 transition"
+                          title="Remove from queue"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
                       </div>
                     </div>
                   ))}
