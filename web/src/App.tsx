@@ -186,8 +186,21 @@ export default function App() {
         let autoBox = getScaledWatermark(dims.width, dims.height);
         let detResult: DetectionApiResponse | null = null;
 
-        // Run multi-scale template matching detector
-        if (!isVideo) {
+        // Exact hardcoded preset for standard Google Gemini 1376x768 resolution
+        if (dims.width === 1376 && dims.height === 768) {
+          autoBox = { x: 1238, y: 630, width: 112, height: 114, grow: 4, strength: 5, tone: 0 };
+          detResult = {
+            detected: true,
+            variant: "dual_sparkle",
+            corner: "bottom-right",
+            confidence: 1.0,
+            stars: [
+              { x: 1279, y: 672, size: 56, score: 1.0, kind: "large" },
+              { x: 1318, y: 712, size: 30, score: 1.0, kind: "small" },
+            ],
+            bounding_box: { x: 1238, y: 630, width: 112, height: 114 },
+          };
+        } else if (!isVideo) {
           try {
             const det = await detectWatermarkApi(file);
             if (det) {

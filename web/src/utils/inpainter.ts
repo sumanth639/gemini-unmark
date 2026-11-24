@@ -43,6 +43,19 @@ export interface InpaintResult {
  * covering the full Google Gemini dual-sparkle logo.
  */
 export function getScaledWatermark(imgWidth: number, imgHeight: number): WatermarkConfig {
+  // Exact hardcoded preset for standard Google Gemini 1376x768 images
+  if (imgWidth === 1376 && imgHeight === 768) {
+    return {
+      x: 1238,
+      y: 630,
+      width: 112,
+      height: 114,
+      grow: 4,
+      strength: DEFAULT_PRESET.strength,
+      tone: 0,
+    };
+  }
+
   const scale = Math.max(0.4, Math.min(imgWidth, imgHeight) / 768.0);
 
   const x0 = Math.max(0, Math.round(imgWidth - 148 * scale));

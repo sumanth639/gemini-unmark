@@ -21,7 +21,9 @@ DEFAULT_BOX = (1238, 630, 1350, 744)
 
 
 def get_scaled_watermark_box(width: int, height: int) -> Tuple[int, int, int, int]:
-    """Calculate corner watermark bounding box for any image resolution (16:9, 9:16, 1:1, 4:3, etc.)."""
+    """Calculate corner watermark bounding box. Exactly hardcoded for 1376x768."""
+    if width == 1376 and height == 768:
+        return DEFAULT_BOX
     scale = max(0.4, min(width, height) / 768.0)
     bx0 = int(round(width - 148 * scale))
     by0 = int(round(height - 148 * scale))
@@ -40,8 +42,20 @@ def create_universal_sparkle_mask(
 
     Uses exact 12-point concave Gemini star geometry with elliptical dilation.
     """
-    scale = max(0.4, min(w, h) / 768.0)
     mask = np.zeros((h, w), dtype=np.uint8)
+
+    # 1. Exact hardcoded preset for standard Google Gemini 1376x768
+    if w == 1376 and h == 768 and (box is None or box == DEFAULT_BOX or abs(box[0] - 1238) < 30):
+        poly_lg = render_star_polygon(56)
+        poly_sm = render_star_polygon(30)
+        mask[672-28:672+28, 1279-28:1279+28] = poly_lg
+        mask[712-15:712+15, 1318-15:1318+15] = poly_sm
+        effective_grow = max(3, grow)
+        k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * effective_grow + 1, 2 * effective_grow + 1))
+        mask = cv2.dilate(mask, k, iterations=1)
+        return mask, DEFAULT_BOX
+
+    scale = max(0.4, min(w, h) / 768.0)
 
     # Check if a custom box was substantially moved or resized by user
     default_box = get_scaled_watermark_box(w, h)
