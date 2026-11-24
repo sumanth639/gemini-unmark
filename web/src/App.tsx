@@ -53,6 +53,7 @@ export default function App() {
   const [zoomCorner, setZoomCorner] = useState(false);
   const [editorMode, setEditorMode] = useState<"preview" | "adjust">("preview");
   const [workMode, setWorkMode] = useState<"auto" | "advanced">("auto");
+  const [enableAdvancedControls, setEnableAdvancedControls] = useState(false);
   const [showTargetBox, setShowTargetBox] = useState(false);
   const [lamaServerAvailable, setLamaServerAvailable] = useState<boolean>(true);
   const [engineMode, setEngineMode] = useState<"auto" | "lama" | "client">("auto");
@@ -454,6 +455,29 @@ export default function App() {
                 )}
               </div>
             </div>
+
+            {/* Advanced Controls Toggle */}
+            <div className="pt-3 border-t border-zinc-800 flex items-center justify-between">
+              <div>
+                <span className="font-medium text-zinc-300">Advanced Controls</span>
+                <p className="text-[11px] text-zinc-500">Manual X, Y, padding, and tone adjustment sliders</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !enableAdvancedControls;
+                  setEnableAdvancedControls(next);
+                  if (!next) setWorkMode("auto");
+                }}
+                className={`px-3 py-1 rounded-md text-xs font-medium border transition ${
+                  enableAdvancedControls
+                    ? "bg-zinc-800 text-white border-zinc-600"
+                    : "bg-zinc-950 text-zinc-500 border-zinc-800 hover:text-zinc-300"
+                }`}
+              >
+                {enableAdvancedControls ? "Enabled" : "Disabled (Hidden)"}
+              </button>
+            </div>
           </div>
         )}
 
@@ -564,40 +588,54 @@ export default function App() {
               </div>
             </div>
 
-            {/* Mode Switcher: Auto Mode (Default) vs Advanced Mode */}
-            <div className="flex items-center justify-between gap-3">
-              <div className="inline-flex bg-zinc-900 border border-zinc-800 p-0.5 rounded-lg">
-                <button
-                  onClick={() => {
-                    setWorkMode("auto");
-                    setEditorMode("preview");
-                  }}
-                  className={`px-3 py-1.5 rounded-md text-xs font-medium transition ${
-                    workMode === "auto"
-                      ? "bg-zinc-800 text-white shadow-sm"
-                      : "text-zinc-400 hover:text-zinc-200"
-                  }`}
-                >
-                  Auto Mode
-                </button>
-                <button
-                  onClick={() => setWorkMode("advanced")}
-                  className={`px-3 py-1.5 rounded-md text-xs font-medium transition ${
-                    workMode === "advanced"
-                      ? "bg-zinc-800 text-white shadow-sm"
-                      : "text-zinc-400 hover:text-zinc-200"
-                  }`}
-                >
-                  Advanced Controls
-                </button>
+            {/* Mode Switcher: Only shown if enabled in Settings */}
+            {enableAdvancedControls && (
+              <div className="flex items-center justify-between gap-3">
+                <div className="inline-flex bg-zinc-900 border border-zinc-800 p-0.5 rounded-lg">
+                  <button
+                    onClick={() => {
+                      setWorkMode("auto");
+                      setEditorMode("preview");
+                    }}
+                    className={`px-3 py-1.5 rounded-md text-xs font-medium transition ${
+                      workMode === "auto"
+                        ? "bg-zinc-800 text-white shadow-sm"
+                        : "text-zinc-400 hover:text-zinc-200"
+                    }`}
+                  >
+                    Auto Mode
+                  </button>
+                  <button
+                    onClick={() => setWorkMode("advanced")}
+                    className={`px-3 py-1.5 rounded-md text-xs font-medium transition ${
+                      workMode === "advanced"
+                        ? "bg-zinc-800 text-white shadow-sm"
+                        : "text-zinc-400 hover:text-zinc-200"
+                    }`}
+                  >
+                    Advanced Controls
+                  </button>
+                </div>
               </div>
-            </div>
+            )}
 
             {/* Custom Editor & Preview Section */}
             {selectedItem && (
-              <div className={workMode === "advanced" ? "grid grid-cols-1 lg:grid-cols-3 gap-5" : "w-full"}>
+              <div
+                className={
+                  enableAdvancedControls && workMode === "advanced"
+                    ? "grid grid-cols-1 lg:grid-cols-3 gap-5"
+                    : "w-full"
+                }
+              >
                 {/* Interactive Canvas & Viewer */}
-                <div className={`${workMode === "advanced" ? "lg:col-span-2" : "w-full"} bg-zinc-900/50 border border-zinc-800/80 rounded-2xl p-4 shadow-xl flex flex-col gap-3`}>
+                <div
+                  className={`${
+                    enableAdvancedControls && workMode === "advanced"
+                      ? "lg:col-span-2"
+                      : "w-full"
+                  } bg-zinc-900/50 border border-zinc-800/80 rounded-2xl p-4 shadow-xl flex flex-col gap-3`}
+                >
                   <div className="flex items-center justify-between border-b border-zinc-800/80 pb-2.5">
                     <div className="flex items-center gap-2.5">
                       <span className="text-xs font-medium text-zinc-200 truncate max-w-xs sm:max-w-md">
@@ -621,7 +659,7 @@ export default function App() {
                     </div>
 
                     {/* Mode Toggles in Advanced Mode */}
-                    {workMode === "advanced" && (
+                    {enableAdvancedControls && workMode === "advanced" && (
                       <div className="flex items-center gap-1 bg-zinc-950 p-0.5 rounded-md border border-zinc-800">
                         <button
                           onClick={() => setEditorMode("preview")}
@@ -832,8 +870,8 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Right Col: Custom Editor Controls Panel (Only in Advanced Mode) */}
-                {workMode === "advanced" && (
+                {/* Right Col: Custom Editor Controls Panel (Only if enabled and in Advanced Mode) */}
+                {enableAdvancedControls && workMode === "advanced" && (
                   <div className="bg-zinc-900/50 border border-zinc-800/80 rounded-2xl p-4 shadow-xl flex flex-col gap-3.5">
                     <div className="flex items-center justify-between border-b border-zinc-800/80 pb-2.5">
                       <div className="flex items-center gap-1.5 text-xs font-medium text-zinc-200">
