@@ -192,23 +192,6 @@ export default function App() {
             const det = await detectWatermarkApi(file);
             if (det) {
               detResult = det;
-              // If detected in a corner other than bottom-right, anchor the scaled box to that corner
-              if (det.detected && det.corner) {
-                const bw = autoBox.width;
-                const bh = autoBox.height;
-                const scale = Math.max(0.4, Math.min(dims.width, dims.height) / 768.0);
-                const pad = Math.round(18 * scale);
-                if (det.corner === "bottom-left") {
-                  autoBox.x = pad;
-                  autoBox.y = dims.height - bh - pad;
-                } else if (det.corner === "top-right") {
-                  autoBox.x = dims.width - bw - pad;
-                  autoBox.y = pad;
-                } else if (det.corner === "top-left") {
-                  autoBox.x = pad;
-                  autoBox.y = pad;
-                }
-              }
             }
           } catch {
             // Fallback to autoBox

@@ -146,7 +146,7 @@ class WatermarkDetector:
         img_bgr: np.ndarray,
         threshold: float = 0.27,
         grow: int = 3,
-        scan_all_corners: bool = True,
+        scan_all_corners: bool = False,
     ) -> DetectionResult:
         """Locate Gemini watermark variants anywhere across resolutions.
 
@@ -161,13 +161,13 @@ class WatermarkDetector:
 
         gray_full = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2GRAY)
 
-        # Candidate corner regions in order of likelihood
+        # Candidate corner regions: Google Gemini watermarks are always bottom-right
         regions = [
             ("bottom-right", w - search_w, h - search_h, w, h),
-            ("bottom-left", 0, h - search_h, search_w, h),
         ]
         if scan_all_corners:
             regions.extend([
+                ("bottom-left", 0, h - search_h, search_w, h),
                 ("top-right", w - search_w, 0, w, search_h),
                 ("top-left", 0, 0, search_w, search_h),
             ])

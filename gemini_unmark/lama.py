@@ -43,9 +43,13 @@ def create_universal_sparkle_mask(
     scale = max(0.4, min(w, h) / 768.0)
     mask = np.zeros((h, w), dtype=np.uint8)
 
-    # Check if a custom box was provided (e.g. manually positioned by user in UI)
+    # Check if a custom box was substantially moved or resized by user
     default_box = get_scaled_watermark_box(w, h)
-    is_custom_box = box is not None and box != DEFAULT_BOX and box != default_box
+    is_custom_box = (
+        box is not None
+        and box != DEFAULT_BOX
+        and any(abs(a - b) > 25 for a, b in zip(box, default_box))
+    )
 
     if is_custom_box and box is not None:
         bx0, by0, bx1, by1 = box
