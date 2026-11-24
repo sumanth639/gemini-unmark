@@ -101,7 +101,7 @@ export function App() {
     });
   };
 
-  // Handle file addition with automatic instant processing
+  // Handle file addition: purely add to list and select first, wait until user clicks Start!
   const handleFiles = useCallback(
     async (files: FileList | File[]) => {
       const validFiles = Array.from(files).filter((f) =>
@@ -132,49 +132,8 @@ export function App() {
       if (!selectedId && newItems.length > 0) {
         setSelectedId(newItems[0].id);
       }
-
-      // Automatically clean all new images immediately in background
-      setIsProcessing(true);
-      for (const item of newItems) {
-        setItems((prev) =>
-          prev.map((it) => (it.id === item.id ? { ...it, status: "processing" } : it))
-        );
-
-        try {
-          const result = await processImageFile(
-            item.file,
-            item.box,
-            exportFormat,
-            quality,
-            engineMode
-          );
-          setItems((prev) =>
-            prev.map((it) =>
-              it.id === item.id
-                ? {
-                    ...it,
-                    status: "done",
-                    previewUrl: result.previewUrl,
-                    blob: result.blob,
-                    durationMs: result.durationMs,
-                    engine: result.engine,
-                  }
-                : it
-            )
-          );
-        } catch (err: any) {
-          setItems((prev) =>
-            prev.map((it) =>
-              it.id === item.id
-                ? { ...it, status: "error", error: err.message || "Failed" }
-                : it
-            )
-          );
-        }
-      }
-      setIsProcessing(false);
     },
-    [selectedId, exportFormat, quality, engineMode]
+    [selectedId]
   );
 
   // Drag and drop handlers
@@ -553,28 +512,28 @@ export function App() {
                 <button
                   onClick={processAll}
                   disabled={isProcessing || totalDone === items.length}
-                  className={`px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 shadow-lg transition ${
+                  className={`px-5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 shadow-lg transition ${
                     isProcessing
                       ? "bg-indigo-600/50 text-indigo-200 cursor-not-allowed"
                       : totalDone === items.length
                       ? "bg-gray-800 text-gray-400 cursor-default"
-                      : "bg-indigo-600 hover:bg-indigo-500 text-white shadow-indigo-600/25"
+                      : "bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-400 hover:to-purple-500 text-white shadow-indigo-500/25 scale-100 hover:scale-[1.02] active:scale-[0.98]"
                   }`}
                 >
                   {isProcessing ? (
                     <>
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <Loader2 className="w-4 h-4 animate-spin" />
                       Processing ({progressPercent}%)
                     </>
                   ) : totalDone === items.length ? (
                     <>
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                      All Cleaned
+                      <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                      All Images Cleaned
                     </>
                   ) : (
                     <>
-                      <RefreshCw className="w-3.5 h-3.5" />
-                      Clean All Images
+                      <Sparkles className="w-4 h-4 text-amber-300" />
+                      Start Cleaning Images ({items.length - totalDone} ready)
                     </>
                   )}
                 </button>
@@ -789,10 +748,8 @@ export function App() {
                         </>
                       )}
 
-                      {/* Target Box Indicator: Shown when in Target Overlay mode (Adjust) OR if user toggled showTargetBox OR if image hasn't been cleaned yet */}
-                      {(editorMode === "adjust" ||
-                        showTargetBox ||
-                        (!selectedItem.previewUrl && selectedItem.status !== "processing")) &&
+                      {/* Target Box Indicator: Shown when in Target Overlay mode (Adjust) OR if user toggled showTargetBox */}
+                      {(editorMode === "adjust" || showTargetBox) &&
                         selectedItem.width > 0 &&
                         selectedItem.height > 0 && (
                           <div
@@ -867,15 +824,28 @@ export function App() {
                       </button>
                     </div>
 
-                    {selectedItem.blob && (
-                      <button
-                        onClick={() => saveAs(selectedItem.blob!, `clean_${selectedItem.name}`)}
-                        className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white flex items-center gap-1.5 font-medium transition shadow-md shadow-indigo-600/20"
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                        Download Cleaned Image
-                      </button>
-                    )}
+                    <div className="flex items-center gap-2">
+                      {selectedItem.status === "pending" && (
+                        <button
+                          onClick={() => processSingleItem(selectedItem.id)}
+                          disabled={isProcessing}
+                          className="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white flex items-center gap-1.5 font-semibold transition shadow-md shadow-indigo-600/25"
+                        >
+                          <Sparkles className="w-3.5 h-3.5" />
+                          Clean This Image
+                        </button>
+                      )}
+
+                      {selectedItem.blob && (
+                        <button
+                          onClick={() => saveAs(selectedItem.blob!, `clean_${selectedItem.name}`)}
+                          className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white flex items-center gap-1.5 font-medium transition shadow-md shadow-indigo-600/20"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          Download Cleaned Image
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
 
