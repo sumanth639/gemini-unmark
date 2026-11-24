@@ -995,7 +995,7 @@ export default function App() {
                             <input
                               type="range"
                               min="16"
-                              max="200"
+                              max={Math.max(250, Math.round(selectedItem.width * 0.3))}
                               value={selectedItem.box.width}
                               onChange={(e) => {
                                 const val = Number(e.target.value);
@@ -1092,9 +1092,12 @@ export default function App() {
                             </button>
                             <button
                               onClick={() => {
+                                const def = getScaledWatermark(selectedItem.width, selectedItem.height);
                                 updateSelectedBox({
-                                  x: 32,
-                                  y: selectedItem.height - selectedItem.box.height - 32,
+                                  x: Math.max(16, Math.round(selectedItem.width - def.x - def.width)),
+                                  y: def.y,
+                                  width: def.width,
+                                  height: def.height,
                                 });
                               }}
                               className="py-1 px-2 rounded bg-zinc-800/80 hover:bg-zinc-700 text-zinc-300 border border-zinc-700/80 text-[11px] text-center"

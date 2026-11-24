@@ -19,10 +19,10 @@ export interface WatermarkConfig {
 export const DEFAULT_PRESET = {
   refWidth: 1376,
   refHeight: 768,
-  x: 1254,
-  y: 646,
-  width: 50,
-  height: 50,
+  x: 1238,
+  y: 630,
+  width: 112,
+  height: 114,
   grow: 3,
   strength: 5,
   tone: 0,
@@ -39,18 +39,23 @@ export interface InpaintResult {
 }
 
 /**
- * Scale watermark coordinates proportionally for 2K, 4K, or non-standard resolutions.
+ * Scale watermark coordinates for ANY image resolution (16:9, 9:16, 1:1, 4:3, 2K, 4K)
+ * covering the full Google Gemini dual-sparkle logo.
  */
 export function getScaledWatermark(imgWidth: number, imgHeight: number): WatermarkConfig {
-  const scaleX = imgWidth / DEFAULT_PRESET.refWidth;
-  const scaleY = imgHeight / DEFAULT_PRESET.refHeight;
+  const scale = Math.max(0.4, Math.min(imgWidth, imgHeight) / 768.0);
+
+  const width = Math.max(24, Math.round(112 * scale));
+  const height = Math.max(24, Math.round(114 * scale));
+  const x = Math.max(0, Math.round(imgWidth - 138 * scale));
+  const y = Math.max(0, Math.round(imgHeight - 138 * scale));
 
   return {
-    x: Math.round(DEFAULT_PRESET.x * scaleX),
-    y: Math.round(DEFAULT_PRESET.y * scaleY),
-    width: Math.max(16, Math.round(DEFAULT_PRESET.width * scaleX)),
-    height: Math.max(16, Math.round(DEFAULT_PRESET.height * scaleY)),
-    grow: Math.max(2, Math.round(DEFAULT_PRESET.grow * Math.min(scaleX, scaleY))),
+    x,
+    y,
+    width,
+    height,
+    grow: Math.max(2, Math.round(3 * scale)),
     strength: DEFAULT_PRESET.strength,
     tone: 0,
   };
@@ -146,7 +151,7 @@ export function createSparkleMask(
 
   const { x, y, width: w, height: h, grow } = box;
 
-  // 12 control points normalized to (w, h)
+  // 12 control points normalized to (0..1, 0..1)
   const basePts = [
     [0.50, 0.00],
     [0.56, 0.22],
@@ -162,23 +167,40 @@ export function createSparkleMask(
     [0.44, 0.22],
   ];
 
-  ctx.beginPath();
-  for (let i = 0; i < basePts.length; i++) {
-    const px = x + basePts[i][0] * w;
-    const py = y + basePts[i][1] * h;
-    if (i === 0) ctx.moveTo(px, py);
-    else ctx.lineTo(px, py);
-  }
-  ctx.closePath();
+  const drawStar = (sx: number, sy: number, sw: number, sh: number) => {
+    ctx.beginPath();
+    for (let i = 0; i < basePts.length; i++) {
+      const px = sx + basePts[i][0] * sw;
+      const py = sy + basePts[i][1] * sh;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fillStyle = "white";
+    ctx.fill();
 
-  ctx.fillStyle = "white";
-  ctx.fill();
+    if (grow > 0) {
+      ctx.strokeStyle = "white";
+      ctx.lineWidth = grow * 2;
+      ctx.lineJoin = "round";
+      ctx.stroke();
+    }
+  };
 
-  if (grow > 0) {
-    ctx.strokeStyle = "white";
-    ctx.lineWidth = grow * 2;
-    ctx.lineJoin = "round";
-    ctx.stroke();
+  if (w >= 50 && h >= 50) {
+    // Dual-star constellation (Google Gemini sparkle logo)
+    // Primary star (top-left)
+    const pw = Math.round(w * 0.58);
+    const ph = Math.round(h * 0.58);
+    drawStar(x + Math.round(w * 0.04), y + Math.round(h * 0.04), pw, ph);
+
+    // Secondary star (bottom-right)
+    const sw = Math.round(w * 0.38);
+    const sh = Math.round(h * 0.38);
+    drawStar(x + Math.round(w * 0.58), y + Math.round(h * 0.58), sw, sh);
+  } else {
+    // Single star
+    drawStar(x, y, w, h);
   }
 
   return maskCanvas;

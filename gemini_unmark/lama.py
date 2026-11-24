@@ -13,24 +13,37 @@ from PIL import Image
 MODEL_URL = "https://huggingface.co/Carve/LaMa-ONNX/resolve/main/lama_fp32.onnx"
 DEFAULT_MODEL_PATH = Path(__file__).resolve().parent.parent / "models" / "lama.onnx"
 
-# Exact watermark coordinates for 1376x768 Gemini images:
-# x: 1254, y: 646, width: 50, height: 50 -> (1254, 646, 1304, 696)
-DEFAULT_BOX = (1254, 646, 1304, 696)
+# Exact watermark coordinates for 1376x768 Gemini images covering full dual-sparkle logo:
+# x: 1238, y: 630, width: 112, height: 114 -> (1238, 630, 1350, 744)
+DEFAULT_BOX = (1238, 630, 1350, 744)
+
+
+def get_scaled_watermark_box(width: int, height: int) -> Tuple[int, int, int, int]:
+    """Calculate corner watermark bounding box for any image resolution (16:9, 9:16, 1:1, 4:3, etc.)."""
+    scale = max(0.4, min(width, height) / 768.0)
+    bx0 = int(round(width - 138 * scale))
+    by0 = int(round(height - 138 * scale))
+    bx1 = int(round(width - 26 * scale))
+    by1 = int(round(height - 24 * scale))
+    return (max(0, bx0), max(0, by0), min(width, bx1), min(height, by1))
 
 
 def create_precise_sparkle_mask(
     box: Tuple[int, int, int, int] = DEFAULT_BOX,
     grow: int = 3,
 ) -> Tuple[np.ndarray, Tuple[int, int, int, int]]:
-    """Generate a precise 4-point concave star/astroid mask fitting the watermark box.
+    """Generate a precise concave star mask fitting the watermark box.
 
+    If the box covers the full Gemini dual-star logo (width, height >= 50),
+    both the primary star and the secondary star are precisely masked.
+    Otherwise, a single precise 4-point star is masked.
     Returns (mask_crop, (x0, y0, x1, y1)).
     """
     x0, y0, x1, y1 = box
-    w = x1 - x0
-    h = y1 - y0
+    w = max(16, x1 - x0)
+    h = max(16, y1 - y0)
 
-    # Precise 50x50 control points of the Gemini four-point sparkle logo
+    # Precise 50x50 control points of the Gemini 4-point sparkle logo
     base_pts = [
         [25.0, 0.0],
         [28.0, 11.0],
@@ -45,11 +58,39 @@ def create_precise_sparkle_mask(
         [14.0, 19.0],
         [22.0, 11.0],
     ]
-    scale_x = w / 50.0
-    scale_y = h / 50.0
-    pts = np.array([[p[0] * scale_x, p[1] * scale_y] for p in base_pts], dtype=np.int32)
+
+    def make_star(sz_x: int, sz_y: int) -> np.ndarray:
+        scale_x = sz_x / 50.0
+        scale_y = sz_y / 50.0
+        pts = np.array([[p[0] * scale_x, p[1] * scale_y] for p in base_pts], dtype=np.int32)
+        star = np.zeros((sz_y, sz_x), dtype=np.uint8)
+        cv2.fillPoly(star, [pts], 255)
+        return star
+
     mask = np.zeros((h, w), dtype=np.uint8)
-    cv2.fillPoly(mask, [pts], 255)
+
+    if w >= 50 and h >= 50:
+        # Dual-star Gemini sparkle: Primary (top-left) + Secondary (bottom-right)
+        p_w = int(w * 0.58)
+        p_h = int(h * 0.58)
+        star1 = make_star(p_w, p_h)
+        px0 = max(0, int(w * 0.04))
+        py0 = max(0, int(h * 0.04))
+        mask[py0 : py0 + p_h, px0 : px0 + p_w] = cv2.bitwise_or(
+            mask[py0 : py0 + p_h, px0 : px0 + p_w], star1
+        )
+
+        s_w = int(w * 0.38)
+        s_h = int(h * 0.38)
+        star2 = make_star(s_w, s_h)
+        sx0 = min(w - s_w, int(w * 0.58))
+        sy0 = min(h - s_h, int(h * 0.58))
+        mask[sy0 : sy0 + s_h, sx0 : sx0 + s_w] = cv2.bitwise_or(
+            mask[sy0 : sy0 + s_h, sx0 : sx0 + s_w], star2
+        )
+    else:
+        # Single star
+        mask = make_star(w, h)
 
     if grow > 0:
         k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * grow + 1, 2 * grow + 1))
@@ -106,6 +147,11 @@ class LamaInpainter:
         tone: Tone adjustment from -50 (darken) to +50 (lighten), 0 = neutral AI tone.
         """
         h, w = img_bgr.shape[:2]
+
+        # Automatically scale corner box if resolution differs from reference 1376x768
+        if box == DEFAULT_BOX and (w != 1376 or h != 768):
+            box = get_scaled_watermark_box(w, h)
+
         x0, y0, x1, y1 = box
 
         # Extract 512x512 context crop around the watermark
