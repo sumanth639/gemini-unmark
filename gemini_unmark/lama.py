@@ -23,80 +23,114 @@ DEFAULT_BOX = (1238, 630, 1350, 744)
 def get_scaled_watermark_box(width: int, height: int) -> Tuple[int, int, int, int]:
     """Calculate corner watermark bounding box for any image resolution (16:9, 9:16, 1:1, 4:3, etc.)."""
     scale = max(0.4, min(width, height) / 768.0)
-    bx0 = int(round(width - 138 * scale))
-    by0 = int(round(height - 138 * scale))
-    bx1 = int(round(width - 26 * scale))
-    by1 = int(round(height - 24 * scale))
+    bx0 = int(round(width - 148 * scale))
+    by0 = int(round(height - 148 * scale))
+    bx1 = int(round(width - 14 * scale))
+    by1 = int(round(height - 14 * scale))
     return (max(0, bx0), max(0, by0), min(width, bx1), min(height, by1))
+
+
+def create_universal_sparkle_mask(
+    w: int,
+    h: int,
+    box: Optional[Tuple[int, int, int, int]] = None,
+    grow: int = 4,
+) -> Tuple[np.ndarray, Tuple[int, int, int, int]]:
+    """Generate universal Gemini watermark star mask covering dual/single variants and cropped shifts.
+
+    Uses exact 12-point concave Gemini star geometry with elliptical dilation.
+    """
+    scale = max(0.4, min(w, h) / 768.0)
+    mask = np.zeros((h, w), dtype=np.uint8)
+
+    # Check if a custom box was provided (e.g. manually positioned by user in UI)
+    default_box = get_scaled_watermark_box(w, h)
+    is_custom_box = box is not None and box != DEFAULT_BOX and box != default_box
+
+    if is_custom_box and box is not None:
+        bx0, by0, bx1, by1 = box
+        bw = max(16, bx1 - bx0)
+        bh = max(16, by1 - by0)
+
+        # Scale dual stars proportionally into user's custom box
+        if bw >= 40 and bh >= 40:
+            sz_lg = max(16, int(bw * 0.54))
+            r_lg = sz_lg // 2
+            poly_lg = render_star_polygon(sz_lg)
+            cx_lg = bx0 + int(bw * 0.35)
+            cy_lg = by0 + int(bh * 0.35)
+            sy0, sy1 = max(0, cy_lg - r_lg), min(h, cy_lg - r_lg + sz_lg)
+            sx0, sx1 = max(0, cx_lg - r_lg), min(w, cx_lg - r_lg + sz_lg)
+            mask[sy0:sy1, sx0:sx1] = cv2.bitwise_or(mask[sy0:sy1, sx0:sx1], poly_lg[: sy1 - sy0, : sx1 - sx0])
+
+            sz_sm = max(12, int(bw * 0.34))
+            r_sm = sz_sm // 2
+            poly_sm = render_star_polygon(sz_sm)
+            cx_sm = bx0 + int(bw * 0.72)
+            cy_sm = by0 + int(bh * 0.72)
+            sy0, sy1 = max(0, cy_sm - r_sm), min(h, cy_sm - r_sm + sz_sm)
+            sx0, sx1 = max(0, cx_sm - r_sm), min(w, cx_sm - r_sm + sz_sm)
+            mask[sy0:sy1, sx0:sx1] = cv2.bitwise_or(mask[sy0:sy1, sx0:sx1], poly_sm[: sy1 - sy0, : sx1 - sx0])
+        else:
+            sz = max(14, min(bw, bh))
+            poly = render_star_polygon(sz)
+            cx = (bx0 + bx1) // 2
+            cy = (by0 + by1) // 2
+            r = sz // 2
+            sy0, sy1 = max(0, cy - r), min(h, cy - r + sz)
+            sx0, sx1 = max(0, cx - r), min(w, cx - r + sz)
+            mask[sy0:sy1, sx0:sx1] = cv2.bitwise_or(mask[sy0:sy1, sx0:sx1], poly[: sy1 - sy0, : sx1 - sx0])
+
+        bbox = box
+    else:
+        # Canonical universal placement across all resolutions:
+        # 1. Primary star at (w - 97*scale, h - 96*scale)
+        cx1 = int(round(w - 97 * scale))
+        cy1 = int(round(h - 96 * scale))
+        sz1 = int(round(48 * scale * 1.15)) + 4
+        r1 = sz1 // 2
+        poly1 = render_star_polygon(sz1)
+        sy0, sy1 = max(0, cy1 - r1), min(h, cy1 - r1 + sz1)
+        sx0, sx1 = max(0, cx1 - r1), min(w, cx1 - r1 + sz1)
+        mask[sy0:sy1, sx0:sx1] = cv2.bitwise_or(mask[sy0:sy1, sx0:sx1], poly1[: sy1 - sy0, : sx1 - sx0])
+
+        # 2. Tolerance for cropped / shifted Gemini images (up to ~18px shift)
+        cx1_crop = int(round(w - 116 * scale))
+        cy1_crop = int(round(h - 114 * scale))
+        mask[cy1_crop - r1 : cy1_crop - r1 + sz1, cx1_crop - r1 : cx1_crop - r1 + sz1] = cv2.bitwise_or(
+            mask[cy1_crop - r1 : cy1_crop - r1 + sz1, cx1_crop - r1 : cx1_crop - r1 + sz1],
+            poly1[: min(h, cy1_crop - r1 + sz1) - max(0, cy1_crop - r1), : min(w, cx1_crop - r1 + sz1) - max(0, cx1_crop - r1)],
+        )
+
+        # 3. Secondary star at (w - 58*scale, h - 56*scale)
+        cx2 = int(round(w - 58 * scale))
+        cy2 = int(round(h - 56 * scale))
+        sz2 = int(round(24 * scale * 1.25)) + 2
+        r2 = sz2 // 2
+        poly2 = render_star_polygon(sz2)
+        sy0, sy1 = max(0, cy2 - r2), min(h, cy2 - r2 + sz2)
+        sx0, sx1 = max(0, cx2 - r2), min(w, cx2 - r2 + sz2)
+        mask[sy0:sy1, sx0:sx1] = cv2.bitwise_or(mask[sy0:sy1, sx0:sx1], poly2[: sy1 - sy0, : sx1 - sx0])
+
+        bbox = default_box
+
+    effective_grow = max(3, grow)
+    k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * effective_grow + 1, 2 * effective_grow + 1))
+    mask = cv2.dilate(mask, k, iterations=1)
+
+    return mask, bbox
 
 
 def create_precise_sparkle_mask(
     box: Tuple[int, int, int, int] = DEFAULT_BOX,
     grow: int = 3,
 ) -> Tuple[np.ndarray, Tuple[int, int, int, int]]:
-    """Generate a precise concave star mask fitting the watermark box.
-
-    If the box covers the full Gemini dual-star logo (width, height >= 50),
-    both the primary star and the secondary star are precisely masked.
-    Otherwise, a single precise 4-point star is masked.
-    Returns (mask_crop, (x0, y0, x1, y1)).
-    """
+    """Legacy helper maintained for backward compatibility."""
     x0, y0, x1, y1 = box
     w = max(16, x1 - x0)
     h = max(16, y1 - y0)
-
-    # Precise 50x50 control points of the Gemini 4-point sparkle logo
-    base_pts = [
-        [25.0, 0.0],
-        [28.0, 11.0],
-        [36.0, 19.0],
-        [50.0, 25.0],
-        [36.0, 31.0],
-        [28.0, 39.0],
-        [25.0, 50.0],
-        [22.0, 39.0],
-        [14.0, 31.0],
-        [0.0, 25.0],
-        [14.0, 19.0],
-        [22.0, 11.0],
-    ]
-
-    def make_star(sz_x: int, sz_y: int) -> np.ndarray:
-        scale_x = sz_x / 50.0
-        scale_y = sz_y / 50.0
-        pts = np.array([[p[0] * scale_x, p[1] * scale_y] for p in base_pts], dtype=np.int32)
-        star = np.zeros((sz_y, sz_x), dtype=np.uint8)
-        cv2.fillPoly(star, [pts], 255)
-        return star
-
-    mask = np.zeros((h, w), dtype=np.uint8)
-
-    if w >= 50 and h >= 50:
-        # Dual-star Gemini sparkle: Primary (top-left) + Secondary (bottom-right)
-        p_w = int(w * 0.58)
-        p_h = int(h * 0.58)
-        star1 = make_star(p_w, p_h)
-        px0 = max(0, int(w * 0.04))
-        py0 = max(0, int(h * 0.04))
-        mask[py0 : py0 + p_h, px0 : px0 + p_w] = cv2.bitwise_or(
-            mask[py0 : py0 + p_h, px0 : px0 + p_w], star1
-        )
-
-        s_w = int(w * 0.38)
-        s_h = int(h * 0.38)
-        star2 = make_star(s_w, s_h)
-        sx0 = min(w - s_w, int(w * 0.58))
-        sy0 = min(h - s_h, int(h * 0.58))
-        mask[sy0 : sy0 + s_h, sx0 : sx0 + s_w] = cv2.bitwise_or(
-            mask[sy0 : sy0 + s_h, sx0 : sx0 + s_w], star2
-        )
-    else:
-        # Single star
-        mask = make_star(w, h)
-
-    if grow > 0:
-        k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * grow + 1, 2 * grow + 1))
-        mask = cv2.dilate(mask, k, iterations=1)
+    canvas_mask, _ = create_universal_sparkle_mask(w, h, box=(0, 0, w, h), grow=grow)
+    return canvas_mask, box
 
     return mask, box
 
@@ -152,48 +186,12 @@ class LamaInpainter:
         tone: Tone adjustment from -50 (darken) to +50 (lighten), 0 = neutral AI tone.
         """
         h, w = img_bgr.shape[:2]
-        full_mask = None
-        cx, cy = w - 70, h - 70
 
-        # 1. Automatic multi-scale watermark localization
-        if auto_detect:
-            det = self.detector.detect(img_bgr, grow=grow)
-            if det.detected and det.stars:
-                full_mask = np.zeros((h, w), dtype=np.uint8)
-                for s in det.stars:
-                    sz = int(s.size * 1.25) + 4
-                    r = sz // 2
-                    poly = render_star_polygon(sz)
-                    sx0 = max(0, s.x - r)
-                    sy0 = max(0, s.y - r)
-                    sx1 = min(w, s.x - r + sz)
-                    sy1 = min(h, s.y - r + sz)
-                    pw = sx1 - sx0
-                    ph = sy1 - sy0
-                    if pw > 0 and ph > 0:
-                        poly_resized = cv2.resize(poly, (pw, ph), interpolation=cv2.INTER_NEAREST)
-                        full_mask[sy0:sy1, sx0:sx1] = cv2.bitwise_or(
-                            full_mask[sy0:sy1, sx0:sx1], poly_resized
-                        )
-
-                k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))
-                full_mask = cv2.dilate(full_mask, k, iterations=1)
-
-                cx = int(np.mean([s.x for s in det.stars]))
-                cy = int(np.mean([s.y for s in det.stars]))
-                box = (max(0, cx - 64), max(0, cy - 64), min(w, cx + 64), min(h, cy + 64))
-
-        if full_mask is None:
-            if box is None or box == DEFAULT_BOX:
-                box = get_scaled_watermark_box(w, h)
-            x0, y0, x1, y1 = box
-            star_mask, _ = create_precise_sparkle_mask(box, grow=grow)
-            full_mask = np.zeros((h, w), dtype=np.uint8)
-            full_mask[y0 : y0 + star_mask.shape[0], x0 : x0 + star_mask.shape[1]] = star_mask
-            cx = (x0 + x1) // 2
-            cy = (y0 + y1) // 2
-
-        x0, y0, x1, y1 = box or (cx - 50, cy - 50, cx + 50, cy + 50)
+        # Generate universal dual/single-sparkle star mask covering canonical and shifted positions
+        full_mask, target_box = create_universal_sparkle_mask(w, h, box=box, grow=max(4, grow))
+        x0, y0, x1, y1 = target_box
+        cx = (x0 + x1) // 2
+        cy = (y0 + y1) // 2
 
         # Extract 512x512 context crop around the watermark
         crop_size = 512

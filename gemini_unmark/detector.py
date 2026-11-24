@@ -265,12 +265,19 @@ class WatermarkDetector:
                 min_y = min(s.y - s.size // 2 for s in detected_stars)
                 max_x = max(s.x + s.size // 2 for s in detected_stars)
                 max_y = max(s.y + s.size // 2 for s in detected_stars)
-                pad = int(round(6 * base_scale))
+                pad = int(round(12 * base_scale))
+
+                # Ensure bounding box covers at least the scaled constellation footprint
+                cbx0 = int(round(w - 148 * base_scale))
+                cby0 = int(round(h - 148 * base_scale))
+                cbx1 = int(round(w - 14 * base_scale))
+                cby1 = int(round(h - 14 * base_scale))
+
                 bbox = (
-                    max(0, min_x - pad),
-                    max(0, min_y - pad),
-                    min(w, max_x + pad),
-                    min(h, max_y + pad),
+                    max(0, min(cbx0, min_x - pad)),
+                    max(0, min(cby0, min_y - pad)),
+                    min(w, max(cbx1, max_x + pad)),
+                    min(h, max(cby1, max_y + pad)),
                 )
                 conf = max(s.score for s in detected_stars)
                 avg_alpha = float(np.mean([s.estimated_alpha for s in detected_stars]))
@@ -313,20 +320,20 @@ class WatermarkDetector:
 
         # Fallback if no watermark found above threshold: adaptive bottom-right corner box
         scale = base_scale
-        bx0 = int(round(w - 138 * scale))
-        by0 = int(round(h - 138 * scale))
-        bx1 = int(round(w - 26 * scale))
-        by1 = int(round(h - 24 * scale))
+        bx0 = int(round(w - 148 * scale))
+        by0 = int(round(h - 148 * scale))
+        bx1 = int(round(w - 14 * scale))
+        by1 = int(round(h - 14 * scale))
         fallback_bbox = (max(0, bx0), max(0, by0), min(w, bx1), min(h, by1))
 
         # Build fallback dual-star mask
         mask = np.zeros((h, w), dtype=np.uint8)
         p_sz = int(round(62 * scale))
         p_x = int(round(w - 97 * scale))
-        p_y = int(round(h - 97 * scale))
+        p_y = int(round(h - 96 * scale))
         s_sz = int(round(36 * scale))
-        s_x = int(round(w - 59 * scale))
-        s_y = int(round(h - 55 * scale))
+        s_x = int(round(w - 58 * scale))
+        s_y = int(round(h - 56 * scale))
 
         star1 = render_star_polygon(p_sz)
         px0, py0 = p_x - p_sz // 2, p_y - p_sz // 2

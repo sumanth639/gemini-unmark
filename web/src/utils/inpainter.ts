@@ -45,17 +45,17 @@ export interface InpaintResult {
 export function getScaledWatermark(imgWidth: number, imgHeight: number): WatermarkConfig {
   const scale = Math.max(0.4, Math.min(imgWidth, imgHeight) / 768.0);
 
-  const width = Math.max(40, Math.round(118 * scale));
-  const height = Math.max(40, Math.round(120 * scale));
-  const x = Math.max(0, Math.round(imgWidth - 142 * scale));
-  const y = Math.max(0, Math.round(imgHeight - 142 * scale));
+  const x0 = Math.max(0, Math.round(imgWidth - 148 * scale));
+  const y0 = Math.max(0, Math.round(imgHeight - 148 * scale));
+  const x1 = Math.min(imgWidth, Math.round(imgWidth - 14 * scale));
+  const y1 = Math.min(imgHeight, Math.round(imgHeight - 14 * scale));
 
   return {
-    x,
-    y,
-    width,
-    height,
-    grow: Math.max(3, Math.round(4 * scale)),
+    x: x0,
+    y: y0,
+    width: x1 - x0,
+    height: y1 - y0,
+    grow: Math.max(4, Math.round(4 * scale)),
     strength: DEFAULT_PRESET.strength,
     tone: 0,
   };
