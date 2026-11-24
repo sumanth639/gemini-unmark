@@ -26,6 +26,8 @@ import {
   DEFAULT_PRESET,
   getScaledWatermark,
   checkLocalLamaServer,
+  getApiBaseUrl,
+  setApiBaseUrl,
 } from "./utils/inpainter";
 
 interface ProcessedItem {
@@ -59,6 +61,7 @@ export function App() {
   const [showTargetBox, setShowTargetBox] = useState(false);
   const [lamaServerAvailable, setLamaServerAvailable] = useState<boolean>(true);
   const [engineMode, setEngineMode] = useState<"auto" | "lama" | "client">("auto");
+  const [customApiUrl, setCustomApiUrl] = useState<string>(() => getApiBaseUrl());
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -435,6 +438,44 @@ export function App() {
                   X: {DEFAULT_PRESET.x}, Y: {DEFAULT_PRESET.y}, Size: {DEFAULT_PRESET.width}×
                   {DEFAULT_PRESET.height}px
                 </div>
+              </div>
+            </div>
+
+            {/* Custom Backend URL (For Hugging Face Spaces / Cloud or local) */}
+            <div className="pt-3 border-t border-gray-800 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div className="flex-1 min-w-[280px]">
+                <label className="block text-gray-400 mb-1">
+                  LaMa Neural AI Backend Endpoint (Local or Cloud URL)
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={customApiUrl}
+                    onChange={(e) => {
+                      setCustomApiUrl(e.target.value);
+                      setApiBaseUrl(e.target.value);
+                    }}
+                    placeholder="http://127.0.0.1:8000 or https://your-space.hf.space"
+                    className="flex-1 bg-gray-900 border border-gray-700 rounded-lg px-2.5 py-1.5 text-gray-200 font-mono text-[11px] focus:outline-none focus:border-indigo-500"
+                  />
+                  <button
+                    onClick={async () => {
+                      const res = await checkLocalLamaServer(customApiUrl);
+                      setLamaServerAvailable(res.available);
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-300 border border-gray-700 text-xs font-medium"
+                  >
+                    Test Connection
+                  </button>
+                </div>
+              </div>
+              <div className="text-[11px] text-gray-400">
+                Status:{" "}
+                {lamaServerAvailable ? (
+                  <span className="text-emerald-400 font-semibold">● Connected (LaMa AI Active)</span>
+                ) : (
+                  <span className="text-amber-400 font-medium">○ Offline (Using Client Fallback)</span>
+                )}
               </div>
             </div>
           </div>

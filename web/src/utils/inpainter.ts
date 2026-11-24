@@ -54,16 +54,39 @@ export function getScaledWatermark(imgWidth: number, imgHeight: number): Waterma
 }
 
 /**
- * Check if the local high-fidelity LaMa neural inpainter server is running.
+ * Get configured LaMa API URL (defaults to local http://127.0.0.1:8000)
  */
-export async function checkLocalLamaServer(): Promise<{
+export function getApiBaseUrl(): string {
+  if (typeof window !== "undefined") {
+    const saved = localStorage.getItem("gemini_unmark_api_url");
+    if (saved) return saved.trim().replace(/\/+$/, "");
+  }
+  return "http://127.0.0.1:8000";
+}
+
+export function setApiBaseUrl(url: string): void {
+  if (typeof window !== "undefined") {
+    if (!url || url.trim() === "" || url.trim() === "http://127.0.0.1:8000") {
+      localStorage.removeItem("gemini_unmark_api_url");
+    } else {
+      localStorage.setItem("gemini_unmark_api_url", url.trim().replace(/\/+$/, ""));
+    }
+  }
+}
+
+/**
+ * Check if the high-fidelity LaMa neural inpainter server is running.
+ */
+export async function checkLocalLamaServer(customUrl?: string): Promise<{
   available: boolean;
   engine?: string;
   model?: string;
+  url: string;
 }> {
+  const base = customUrl || getApiBaseUrl();
   try {
-    const res = await fetch("http://127.0.0.1:8000/api/health", {
-      signal: AbortSignal.timeout(1200),
+    const res = await fetch(`${base}/api/health`, {
+      signal: AbortSignal.timeout(2000),
     });
     if (res.ok) {
       const data = await res.json();
@@ -71,12 +94,13 @@ export async function checkLocalLamaServer(): Promise<{
         available: true,
         engine: data.engine || "LaMa AI Neural Inpainter (ONNX)",
         model: data.model || "lama.onnx",
+        url: base,
       };
     }
   } catch {
     // server not running
   }
-  return { available: false };
+  return { available: false, url: base };
 }
 
 /**
@@ -389,7 +413,7 @@ export async function processImageFile(
       formData.append("format", exportFormat);
       formData.append("quality", Math.round(quality * 100).toString());
 
-      const res = await fetch("http://127.0.0.1:8000/api/inpaint", {
+      const res = await fetch(`${getApiBaseUrl()}/api/inpaint`, {
         method: "POST",
         body: formData,
         signal: AbortSignal.timeout(20000),
