@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.venv/
+*.pyc
+
+# Node / Web App
+web/node_modules/
+web/dist/
+web/.vite/
+
+# Large Model weights (auto-downloaded on first run)
+models/*.onnx
+
+# Outputs and caches
+cleaned/
+cleaned_png/
+*.zip
+.DS_Store
+Thumbs.db
