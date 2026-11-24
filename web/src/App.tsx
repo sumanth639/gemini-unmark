@@ -52,6 +52,7 @@ export function App() {
   const [splitPos, setSplitPos] = useState(50);
   const [zoomCorner, setZoomCorner] = useState(false);
   const [editorMode, setEditorMode] = useState<"preview" | "adjust">("preview");
+  const [workMode, setWorkMode] = useState<"auto" | "advanced">("auto");
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -473,14 +474,59 @@ export function App() {
               </div>
             </div>
 
+            {/* Mode Switcher: Auto Mode (Default) vs Advanced Mode */}
+            <div className="flex items-center justify-between flex-wrap gap-3 bg-[#121826]/70 border border-gray-800/80 p-2 rounded-2xl">
+              <div className="flex items-center gap-1.5 bg-gray-950/80 p-1 rounded-xl border border-gray-800">
+                <button
+                  onClick={() => {
+                    setWorkMode("auto");
+                    setEditorMode("preview");
+                  }}
+                  className={`px-4 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition ${
+                    workMode === "auto"
+                      ? "bg-indigo-600 text-white shadow-lg shadow-indigo-600/20"
+                      : "text-gray-400 hover:text-gray-200"
+                  }`}
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-indigo-200" />
+                  Auto Mode (Default)
+                </button>
+                <button
+                  onClick={() => setWorkMode("advanced")}
+                  className={`px-4 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition ${
+                    workMode === "advanced"
+                      ? "bg-indigo-600 text-white shadow-lg shadow-indigo-600/20"
+                      : "text-gray-400 hover:text-gray-200"
+                  }`}
+                >
+                  <Sliders className="w-3.5 h-3.5 text-indigo-300" />
+                  Advanced Mode
+                </button>
+              </div>
+
+              <div className="text-xs text-gray-400 flex items-center gap-2 px-2">
+                {workMode === "auto" ? (
+                  <span className="flex items-center gap-1.5 text-indigo-300 bg-indigo-500/10 px-3 py-1 rounded-lg border border-indigo-500/20">
+                    <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
+                    Auto-scaled watermark geometry for 1K / 2K / 4K
+                  </span>
+                ) : (
+                  <span className="flex items-center gap-1.5 text-amber-300 bg-amber-500/10 px-3 py-1 rounded-lg border border-amber-500/20">
+                    <Sliders className="w-3.5 h-3.5 text-amber-400" />
+                    Per-image custom controls (X, Y, Size, Strength, Grow)
+                  </span>
+                )}
+              </div>
+            </div>
+
             {/* Custom Editor & Preview Section */}
             {selectedItem && (
-              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                {/* Left 2 Cols: Interactive Canvas & Viewer */}
-                <div className="lg:col-span-2 bg-[#121826] border border-gray-800 rounded-3xl p-5 shadow-2xl flex flex-col gap-4">
+              <div className={workMode === "advanced" ? "grid grid-cols-1 lg:grid-cols-3 gap-6" : "w-full"}>
+                {/* Interactive Canvas & Viewer */}
+                <div className={`${workMode === "advanced" ? "lg:col-span-2" : "w-full"} bg-[#121826] border border-gray-800 rounded-3xl p-5 shadow-2xl flex flex-col gap-4`}>
                   <div className="flex items-center justify-between border-b border-gray-800 pb-3">
                     <div className="flex items-center gap-3">
-                      <span className="text-sm font-semibold text-white truncate max-w-xs">
+                      <span className="text-sm font-semibold text-white truncate max-w-xs sm:max-w-md">
                         {selectedItem.name}
                       </span>
                       {selectedItem.width > 0 && (
@@ -495,31 +541,37 @@ export function App() {
                       )}
                     </div>
 
-                    {/* Mode Toggles */}
-                    <div className="flex items-center gap-1.5 bg-gray-900/90 p-1 rounded-xl border border-gray-800">
-                      <button
-                        onClick={() => setEditorMode("preview")}
-                        className={`px-3 py-1 rounded-lg text-xs font-medium transition flex items-center gap-1.5 ${
-                          editorMode === "preview"
-                            ? "bg-indigo-600 text-white shadow"
-                            : "text-gray-400 hover:text-gray-200"
-                        }`}
-                      >
-                        <ArrowRightLeft className="w-3.5 h-3.5" />
-                        Before / After
-                      </button>
-                      <button
-                        onClick={() => setEditorMode("adjust")}
-                        className={`px-3 py-1 rounded-lg text-xs font-medium transition flex items-center gap-1.5 ${
-                          editorMode === "adjust"
-                            ? "bg-indigo-600 text-white shadow"
-                            : "text-gray-400 hover:text-gray-200"
-                        }`}
-                      >
-                        <Crosshair className="w-3.5 h-3.5" />
-                        Target Overlay
-                      </button>
-                    </div>
+                    {/* Mode Toggles in Advanced Mode */}
+                    {workMode === "advanced" ? (
+                      <div className="flex items-center gap-1.5 bg-gray-900/90 p-1 rounded-xl border border-gray-800">
+                        <button
+                          onClick={() => setEditorMode("preview")}
+                          className={`px-3 py-1 rounded-lg text-xs font-medium transition flex items-center gap-1.5 ${
+                            editorMode === "preview"
+                              ? "bg-indigo-600 text-white shadow"
+                              : "text-gray-400 hover:text-gray-200"
+                          }`}
+                        >
+                          <ArrowRightLeft className="w-3.5 h-3.5" />
+                          Before / After
+                        </button>
+                        <button
+                          onClick={() => setEditorMode("adjust")}
+                          className={`px-3 py-1 rounded-lg text-xs font-medium transition flex items-center gap-1.5 ${
+                            editorMode === "adjust"
+                              ? "bg-indigo-600 text-white shadow"
+                              : "text-gray-400 hover:text-gray-200"
+                          }`}
+                        >
+                          <Crosshair className="w-3.5 h-3.5" />
+                          Target Overlay
+                        </button>
+                      </div>
+                    ) : (
+                      <span className="text-[11px] text-gray-500 hidden sm:inline">
+                        Split Before / After View
+                      </span>
+                    )}
                   </div>
 
                   {/* Viewer / Interactive Editor Area */}
@@ -639,201 +691,203 @@ export function App() {
                   </div>
                 </div>
 
-                {/* Right Col: Custom Editor Controls Panel for Selected Image */}
-                <div className="bg-[#121826] border border-gray-800 rounded-3xl p-5 shadow-2xl flex flex-col gap-4">
-                  <div className="flex items-center justify-between border-b border-gray-800 pb-3">
-                    <div className="flex items-center gap-2 text-sm font-semibold text-white">
-                      <Sliders className="w-4 h-4 text-indigo-400" />
-                      Custom Image Editor
-                    </div>
-                    <span className="text-[11px] text-gray-500 font-mono">
-                      {selectedItem.width}×{selectedItem.height}
-                    </span>
-                  </div>
-
-                  <div className="flex flex-col gap-4 text-xs">
-                    {/* X Position */}
-                    <div>
-                      <div className="flex justify-between text-gray-400 mb-1">
-                        <span>X Position (Horizontal)</span>
-                        <span className="font-mono text-gray-200">{selectedItem.box.x} px</span>
+                {/* Right Col: Custom Editor Controls Panel for Selected Image (Only in Advanced Mode) */}
+                {workMode === "advanced" && (
+                  <div className="bg-[#121826] border border-gray-800 rounded-3xl p-5 shadow-2xl flex flex-col gap-4">
+                    <div className="flex items-center justify-between border-b border-gray-800 pb-3">
+                      <div className="flex items-center gap-2 text-sm font-semibold text-white">
+                        <Sliders className="w-4 h-4 text-indigo-400" />
+                        Custom Image Editor
                       </div>
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="range"
-                          min="0"
-                          max={Math.max(100, selectedItem.width - selectedItem.box.width)}
-                          value={selectedItem.box.x}
-                          onChange={(e) => updateSelectedBox({ x: Number(e.target.value) })}
-                          className="flex-1 accent-indigo-500"
-                        />
-                        <input
-                          type="number"
-                          value={selectedItem.box.x}
-                          onChange={(e) =>
-                            updateSelectedBox({ x: parseInt(e.target.value) || 0 })
-                          }
-                          className="w-16 bg-gray-900 border border-gray-700 rounded-lg px-2 py-1 text-right text-gray-200 font-mono"
-                        />
-                      </div>
-                    </div>
-
-                    {/* Y Position */}
-                    <div>
-                      <div className="flex justify-between text-gray-400 mb-1">
-                        <span>Y Position (Vertical)</span>
-                        <span className="font-mono text-gray-200">{selectedItem.box.y} px</span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="range"
-                          min="0"
-                          max={Math.max(100, selectedItem.height - selectedItem.box.height)}
-                          value={selectedItem.box.y}
-                          onChange={(e) => updateSelectedBox({ y: Number(e.target.value) })}
-                          className="flex-1 accent-indigo-500"
-                        />
-                        <input
-                          type="number"
-                          value={selectedItem.box.y}
-                          onChange={(e) =>
-                            updateSelectedBox({ y: parseInt(e.target.value) || 0 })
-                          }
-                          className="w-16 bg-gray-900 border border-gray-700 rounded-lg px-2 py-1 text-right text-gray-200 font-mono"
-                        />
-                      </div>
-                    </div>
-
-                    {/* Size (Width & Height) */}
-                    <div>
-                      <div className="flex justify-between text-gray-400 mb-1">
-                        <span>Watermark Size</span>
-                        <span className="font-mono text-gray-200">
-                          {selectedItem.box.width} × {selectedItem.box.height} px
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="range"
-                          min="16"
-                          max="200"
-                          value={selectedItem.box.width}
-                          onChange={(e) => {
-                            const val = Number(e.target.value);
-                            updateSelectedBox({ width: val, height: val });
-                          }}
-                          className="flex-1 accent-indigo-500"
-                        />
-                        <input
-                          type="number"
-                          value={selectedItem.box.width}
-                          onChange={(e) => {
-                            const val = parseInt(e.target.value) || 50;
-                            updateSelectedBox({ width: val, height: val });
-                          }}
-                          className="w-16 bg-gray-900 border border-gray-700 rounded-lg px-2 py-1 text-right text-gray-200 font-mono"
-                        />
-                      </div>
-                    </div>
-
-                    {/* Inpainting Strength */}
-                    <div>
-                      <div className="flex justify-between text-gray-400 mb-1">
-                        <span>Inpainting Strength (Passes)</span>
-                        <span className="font-mono text-indigo-400 font-medium">
-                          {selectedItem.box.strength || 5} / 10
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="range"
-                          min="1"
-                          max="10"
-                          value={selectedItem.box.strength || 5}
-                          onChange={(e) =>
-                            updateSelectedBox({ strength: Number(e.target.value) })
-                          }
-                          className="flex-1 accent-indigo-500"
-                        />
-                        <span className="text-[10px] text-gray-500 w-16 text-right">
-                          {(selectedItem.box.strength || 5) > 6 ? "Deep" : "Local"}
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Mask Grow (Padding) */}
-                    <div>
-                      <div className="flex justify-between text-gray-400 mb-1">
-                        <span>Mask Expansion (Padding)</span>
-                        <span className="font-mono text-gray-200">
-                          +{selectedItem.box.grow} px
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="range"
-                          min="0"
-                          max="8"
-                          value={selectedItem.box.grow}
-                          onChange={(e) => updateSelectedBox({ grow: Number(e.target.value) })}
-                          className="flex-1 accent-indigo-500"
-                        />
-                        <span className="text-[10px] text-gray-500 w-16 text-right">
-                          {selectedItem.box.grow} px
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Quick Alignment Presets */}
-                    <div className="pt-2 border-t border-gray-800">
-                      <span className="block text-gray-400 mb-1.5 text-[11px]">
-                        Quick Position Presets
+                      <span className="text-[11px] text-gray-500 font-mono">
+                        {selectedItem.width}×{selectedItem.height}
                       </span>
-                      <div className="grid grid-cols-2 gap-2">
+                    </div>
+
+                    <div className="flex flex-col gap-4 text-xs">
+                      {/* X Position */}
+                      <div>
+                        <div className="flex justify-between text-gray-400 mb-1">
+                          <span>X Position (Horizontal)</span>
+                          <span className="font-mono text-gray-200">{selectedItem.box.x} px</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="range"
+                            min="0"
+                            max={Math.max(100, selectedItem.width - selectedItem.box.width)}
+                            value={selectedItem.box.x}
+                            onChange={(e) => updateSelectedBox({ x: Number(e.target.value) })}
+                            className="flex-1 accent-indigo-500"
+                          />
+                          <input
+                            type="number"
+                            value={selectedItem.box.x}
+                            onChange={(e) =>
+                              updateSelectedBox({ x: parseInt(e.target.value) || 0 })
+                            }
+                            className="w-16 bg-gray-900 border border-gray-700 rounded-lg px-2 py-1 text-right text-gray-200 font-mono"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Y Position */}
+                      <div>
+                        <div className="flex justify-between text-gray-400 mb-1">
+                          <span>Y Position (Vertical)</span>
+                          <span className="font-mono text-gray-200">{selectedItem.box.y} px</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="range"
+                            min="0"
+                            max={Math.max(100, selectedItem.height - selectedItem.box.height)}
+                            value={selectedItem.box.y}
+                            onChange={(e) => updateSelectedBox({ y: Number(e.target.value) })}
+                            className="flex-1 accent-indigo-500"
+                          />
+                          <input
+                            type="number"
+                            value={selectedItem.box.y}
+                            onChange={(e) =>
+                              updateSelectedBox({ y: parseInt(e.target.value) || 0 })
+                            }
+                            className="w-16 bg-gray-900 border border-gray-700 rounded-lg px-2 py-1 text-right text-gray-200 font-mono"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Size (Width & Height) */}
+                      <div>
+                        <div className="flex justify-between text-gray-400 mb-1">
+                          <span>Watermark Size</span>
+                          <span className="font-mono text-gray-200">
+                            {selectedItem.box.width} × {selectedItem.box.height} px
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="range"
+                            min="16"
+                            max="200"
+                            value={selectedItem.box.width}
+                            onChange={(e) => {
+                              const val = Number(e.target.value);
+                              updateSelectedBox({ width: val, height: val });
+                            }}
+                            className="flex-1 accent-indigo-500"
+                          />
+                          <input
+                            type="number"
+                            value={selectedItem.box.width}
+                            onChange={(e) => {
+                              const val = parseInt(e.target.value) || 50;
+                              updateSelectedBox({ width: val, height: val });
+                            }}
+                            className="w-16 bg-gray-900 border border-gray-700 rounded-lg px-2 py-1 text-right text-gray-200 font-mono"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Inpainting Strength */}
+                      <div>
+                        <div className="flex justify-between text-gray-400 mb-1">
+                          <span>Inpainting Strength (Passes)</span>
+                          <span className="font-mono text-indigo-400 font-medium">
+                            {selectedItem.box.strength || 5} / 10
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="range"
+                            min="1"
+                            max="10"
+                            value={selectedItem.box.strength || 5}
+                            onChange={(e) =>
+                              updateSelectedBox({ strength: Number(e.target.value) })
+                            }
+                            className="flex-1 accent-indigo-500"
+                          />
+                          <span className="text-[10px] text-gray-500 w-16 text-right">
+                            {(selectedItem.box.strength || 5) > 6 ? "Deep" : "Local"}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Mask Grow (Padding) */}
+                      <div>
+                        <div className="flex justify-between text-gray-400 mb-1">
+                          <span>Mask Expansion (Padding)</span>
+                          <span className="font-mono text-gray-200">
+                            +{selectedItem.box.grow} px
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="range"
+                            min="0"
+                            max="8"
+                            value={selectedItem.box.grow}
+                            onChange={(e) => updateSelectedBox({ grow: Number(e.target.value) })}
+                            className="flex-1 accent-indigo-500"
+                          />
+                          <span className="text-[10px] text-gray-500 w-16 text-right">
+                            {selectedItem.box.grow} px
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Quick Alignment Presets */}
+                      <div className="pt-2 border-t border-gray-800">
+                        <span className="block text-gray-400 mb-1.5 text-[11px]">
+                          Quick Position Presets
+                        </span>
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            onClick={() => {
+                              const def = getScaledWatermark(selectedItem.width, selectedItem.height);
+                              updateSelectedBox(def);
+                            }}
+                            className="py-1 px-2 rounded-lg bg-gray-800/80 hover:bg-gray-700 text-gray-300 border border-gray-700/80 text-[11px] text-center"
+                          >
+                            Auto Bottom-Right
+                          </button>
+                          <button
+                            onClick={() => {
+                              updateSelectedBox({
+                                x: 32,
+                                y: selectedItem.height - selectedItem.box.height - 32,
+                              });
+                            }}
+                            className="py-1 px-2 rounded-lg bg-gray-800/80 hover:bg-gray-700 text-gray-300 border border-gray-700/80 text-[11px] text-center"
+                          >
+                            Bottom-Left Corner
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Action Buttons for this Image */}
+                      <div className="flex flex-col gap-2 pt-2 border-t border-gray-800">
                         <button
-                          onClick={() => {
-                            const def = getScaledWatermark(selectedItem.width, selectedItem.height);
-                            updateSelectedBox(def);
-                          }}
-                          className="py-1 px-2 rounded-lg bg-gray-800/80 hover:bg-gray-700 text-gray-300 border border-gray-700/80 text-[11px] text-center"
+                          onClick={() => processSingleItem(selectedItem.id)}
+                          className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs transition shadow-lg shadow-indigo-600/20 flex items-center justify-center gap-2"
                         >
-                          Auto Bottom-Right
+                          <RefreshCw className="w-3.5 h-3.5" />
+                          Re-process This Image
                         </button>
+
                         <button
-                          onClick={() => {
-                            updateSelectedBox({
-                              x: 32,
-                              y: selectedItem.height - selectedItem.box.height - 32,
-                            });
-                          }}
-                          className="py-1 px-2 rounded-lg bg-gray-800/80 hover:bg-gray-700 text-gray-300 border border-gray-700/80 text-[11px] text-center"
+                          onClick={applyCoordinatesToAll}
+                          className="w-full py-2 rounded-xl bg-gray-800 hover:bg-gray-700 text-gray-200 border border-gray-700 font-medium text-xs transition flex items-center justify-center gap-2"
+                          title="Copy these coordinates to all images in the queue"
                         >
-                          Bottom-Left Corner
+                          <CopyCheck className="w-3.5 h-3.5 text-indigo-400" />
+                          Apply Settings to All Images
                         </button>
                       </div>
                     </div>
-
-                    {/* Action Buttons for this Image */}
-                    <div className="flex flex-col gap-2 pt-2 border-t border-gray-800">
-                      <button
-                        onClick={() => processSingleItem(selectedItem.id)}
-                        className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs transition shadow-lg shadow-indigo-600/20 flex items-center justify-center gap-2"
-                      >
-                        <RefreshCw className="w-3.5 h-3.5" />
-                        Re-process This Image
-                      </button>
-
-                      <button
-                        onClick={applyCoordinatesToAll}
-                        className="w-full py-2 rounded-xl bg-gray-800 hover:bg-gray-700 text-gray-200 border border-gray-700 font-medium text-xs transition flex items-center justify-center gap-2"
-                        title="Copy these coordinates to all images in the queue"
-                      >
-                        <CopyCheck className="w-3.5 h-3.5 text-indigo-400" />
-                        Apply Settings to All Images
-                      </button>
-                    </div>
                   </div>
-                </div>
+                )}
               </div>
             )}
 
