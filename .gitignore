@@ -17,5 +17,6 @@ models/*.onnx
 cleaned/
 cleaned_png/
 *.zip
+*.log
 .DS_Store
 Thumbs.db
