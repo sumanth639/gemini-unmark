@@ -13,6 +13,8 @@ import {
   ArrowRightLeft,
   CopyCheck,
   X,
+  ChevronUp,
+  ChevronDown,
 } from "lucide-react";
 import JSZip from "jszip";
 import { saveAs } from "file-saver";
@@ -80,6 +82,45 @@ export default function App() {
 
   // Selected item
   const selectedItem = items.find((it) => it.id === selectedId) || items[0];
+
+  // Navigate between images using up / down arrows
+  const selectPrevImage = useCallback(() => {
+    if (items.length <= 1) return;
+    const currentIdx = items.findIndex((it) => it.id === (selectedId || items[0]?.id));
+    const nextIdx = currentIdx <= 0 ? items.length - 1 : currentIdx - 1;
+    setSelectedId(items[nextIdx].id);
+  }, [items, selectedId]);
+
+  const selectNextImage = useCallback(() => {
+    if (items.length <= 1) return;
+    const currentIdx = items.findIndex((it) => it.id === (selectedId || items[0]?.id));
+    const nextIdx = currentIdx >= items.length - 1 ? 0 : currentIdx + 1;
+    setSelectedId(items[nextIdx].id);
+  }, [items, selectedId]);
+
+  // Global Up / Down arrow keyboard navigation
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement ||
+        e.target instanceof HTMLSelectElement
+      ) {
+        return;
+      }
+
+      if (e.key === "ArrowUp" || e.key === "ArrowLeft") {
+        e.preventDefault();
+        selectPrevImage();
+      } else if (e.key === "ArrowDown" || e.key === "ArrowRight") {
+        e.preventDefault();
+        selectNextImage();
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [selectPrevImage, selectNextImage]);
 
   // Helper to get image dimensions
   const getImageDimensions = (file: File): Promise<{ width: number; height: number }> => {
@@ -543,7 +584,7 @@ export default function App() {
                 {/* Image Top Info Bar */}
                 <div className="flex items-center justify-between border-b border-zinc-800/80 pb-2.5">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="text-xs font-medium text-zinc-200 truncate max-w-[220px] sm:max-w-md" title={selectedItem.name}>
+                    <span className="text-xs font-medium text-zinc-200 truncate max-w-[200px] sm:max-w-md" title={selectedItem.name}>
                       {selectedItem.name}
                     </span>
                     {selectedItem.width > 0 && (
@@ -563,33 +604,60 @@ export default function App() {
                     )}
                   </div>
 
-                  {/* Mode Toggles when Advanced Mode is enabled */}
-                  {enableAdvancedControls && (
-                    <div className="flex items-center gap-1 bg-zinc-950 p-0.5 rounded-md border border-zinc-800 shrink-0">
-                      <button
-                        onClick={() => setEditorMode("preview")}
-                        className={`px-2 py-0.5 rounded text-[11px] font-medium transition flex items-center gap-1 ${
-                          editorMode === "preview"
-                            ? "bg-zinc-800 text-white shadow-sm"
-                            : "text-zinc-400 hover:text-zinc-200"
-                        }`}
-                      >
-                        <ArrowRightLeft className="w-3 h-3" />
-                        Compare
-                      </button>
-                      <button
-                        onClick={() => setEditorMode("adjust")}
-                        className={`px-2 py-0.5 rounded text-[11px] font-medium transition flex items-center gap-1 ${
-                          editorMode === "adjust"
-                            ? "bg-zinc-800 text-white shadow-sm"
-                            : "text-zinc-400 hover:text-zinc-200"
-                        }`}
-                      >
-                        <Crosshair className="w-3 h-3" />
-                        Overlay
-                      </button>
-                    </div>
-                  )}
+                  <div className="flex items-center gap-2 shrink-0">
+                    {/* Up / Down navigation arrows */}
+                    {items.length > 1 && (
+                      <div className="flex items-center gap-1 bg-zinc-950 px-1.5 py-0.5 rounded-md border border-zinc-800 text-[11px] text-zinc-400">
+                        <span className="font-mono text-[10px]">
+                          {items.findIndex((it) => it.id === selectedItem.id) + 1}/{items.length}
+                        </span>
+                        <div className="flex items-center">
+                          <button
+                            onClick={selectPrevImage}
+                            className="p-0.5 hover:text-white rounded hover:bg-zinc-800 transition"
+                            title="Previous image (Up arrow)"
+                          >
+                            <ChevronUp className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            onClick={selectNextImage}
+                            className="p-0.5 hover:text-white rounded hover:bg-zinc-800 transition"
+                            title="Next image (Down arrow)"
+                          >
+                            <ChevronDown className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Mode Toggles when Advanced Mode is enabled */}
+                    {enableAdvancedControls && (
+                      <div className="flex items-center gap-1 bg-zinc-950 p-0.5 rounded-md border border-zinc-800 shrink-0">
+                        <button
+                          onClick={() => setEditorMode("preview")}
+                          className={`px-2 py-0.5 rounded text-[11px] font-medium transition flex items-center gap-1 ${
+                            editorMode === "preview"
+                              ? "bg-zinc-800 text-white shadow-sm"
+                              : "text-zinc-400 hover:text-zinc-200"
+                          }`}
+                        >
+                          <ArrowRightLeft className="w-3 h-3" />
+                          Compare
+                        </button>
+                        <button
+                          onClick={() => setEditorMode("adjust")}
+                          className={`px-2 py-0.5 rounded text-[11px] font-medium transition flex items-center gap-1 ${
+                            editorMode === "adjust"
+                              ? "bg-zinc-800 text-white shadow-sm"
+                              : "text-zinc-400 hover:text-zinc-200"
+                          }`}
+                        >
+                          <Crosshair className="w-3 h-3" />
+                          Overlay
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 </div>
 
                 {/* Viewer Canvas Area */}
@@ -1056,6 +1124,24 @@ export default function App() {
                 <div className="flex items-center justify-between border-b border-zinc-800/80 pb-2.5">
                   <div className="flex items-center gap-2">
                     <span className="text-xs font-medium text-zinc-200">Queue ({items.length})</span>
+                    {items.length > 1 && (
+                      <div className="flex items-center bg-zinc-950 border border-zinc-800 rounded p-0.5">
+                        <button
+                          onClick={selectPrevImage}
+                          className="p-0.5 text-zinc-400 hover:text-white rounded hover:bg-zinc-800 transition"
+                          title="Previous image (Up arrow)"
+                        >
+                          <ChevronUp className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          onClick={selectNextImage}
+                          className="p-0.5 text-zinc-400 hover:text-white rounded hover:bg-zinc-800 transition"
+                          title="Next image (Down arrow)"
+                        >
+                          <ChevronDown className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    )}
                     {isProcessing && (
                       <Loader2 className="w-3 h-3 animate-spin text-zinc-400" />
                     )}
@@ -1117,9 +1203,6 @@ export default function App() {
                         )}
                         {it.status === "processing" && (
                           <Loader2 className="w-3.5 h-3.5 animate-spin text-zinc-400" />
-                        )}
-                        {it.status === "pending" && (
-                          <span className="w-1.5 h-1.5 rounded-full bg-zinc-600" />
                         )}
 
                         <button
