@@ -1,4 +1,4 @@
-import React, { useState, useRef, useCallback } from "react";
+import React, { useState, useRef, useCallback, useEffect } from "react";
 import {
   Upload,
   Download,
@@ -16,6 +16,7 @@ import {
   Crosshair,
   ArrowRightLeft,
   CopyCheck,
+  Cpu,
 } from "lucide-react";
 import JSZip from "jszip";
 import { saveAs } from "file-saver";
@@ -24,6 +25,7 @@ import {
   type WatermarkConfig,
   DEFAULT_PRESET,
   getScaledWatermark,
+  checkLocalLamaServer,
 } from "./utils/inpainter";
 
 interface ProcessedItem {
@@ -38,6 +40,7 @@ interface ProcessedItem {
   previewUrl?: string;
   blob?: Blob;
   durationMs?: number;
+  engine?: "LaMa Neural AI" | "In-Browser Client";
   error?: string;
   box: WatermarkConfig;
 }
@@ -54,8 +57,27 @@ export function App() {
   const [editorMode, setEditorMode] = useState<"preview" | "adjust">("preview");
   const [workMode, setWorkMode] = useState<"auto" | "advanced">("auto");
   const [showTargetBox, setShowTargetBox] = useState(false);
+  const [lamaServerAvailable, setLamaServerAvailable] = useState<boolean>(true);
+  const [engineMode, setEngineMode] = useState<"auto" | "lama" | "client">("auto");
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Poll local LaMa AI server health
+  useEffect(() => {
+    let mounted = true;
+    const checkServer = async () => {
+      const res = await checkLocalLamaServer();
+      if (mounted) {
+        setLamaServerAvailable(res.available);
+      }
+    };
+    checkServer();
+    const timer = setInterval(checkServer, 4000);
+    return () => {
+      mounted = false;
+      clearInterval(timer);
+    };
+  }, []);
 
   // Selected item
   const selectedItem = items.find((it) => it.id === selectedId) || items[0];
@@ -119,7 +141,13 @@ export function App() {
         );
 
         try {
-          const result = await processImageFile(item.file, item.box, exportFormat, quality);
+          const result = await processImageFile(
+            item.file,
+            item.box,
+            exportFormat,
+            quality,
+            engineMode
+          );
           setItems((prev) =>
             prev.map((it) =>
               it.id === item.id
@@ -129,6 +157,7 @@ export function App() {
                     previewUrl: result.previewUrl,
                     blob: result.blob,
                     durationMs: result.durationMs,
+                    engine: result.engine,
                   }
                 : it
             )
@@ -145,7 +174,7 @@ export function App() {
       }
       setIsProcessing(false);
     },
-    [selectedId, exportFormat, quality]
+    [selectedId, exportFormat, quality, engineMode]
   );
 
   // Drag and drop handlers
@@ -170,7 +199,13 @@ export function App() {
 
     try {
       const boxToUse = customBox || item.box;
-      const result = await processImageFile(item.file, boxToUse, exportFormat, quality);
+      const result = await processImageFile(
+        item.file,
+        boxToUse,
+        exportFormat,
+        quality,
+        engineMode
+      );
 
       setItems((prev) =>
         prev.map((it) =>
@@ -183,6 +218,7 @@ export function App() {
                 previewUrl: result.previewUrl,
                 blob: result.blob,
                 durationMs: result.durationMs,
+                engine: result.engine,
                 box: boxToUse,
               }
             : it
@@ -210,7 +246,13 @@ export function App() {
       );
 
       try {
-        const result = await processImageFile(item.file, item.box, exportFormat, quality);
+        const result = await processImageFile(
+          item.file,
+          item.box,
+          exportFormat,
+          quality,
+          engineMode
+        );
 
         setItems((prev) =>
           prev.map((it) =>
@@ -223,6 +265,7 @@ export function App() {
                   previewUrl: result.previewUrl,
                   blob: result.blob,
                   durationMs: result.durationMs,
+                  engine: result.engine,
                 }
               : it
           )
@@ -311,20 +354,34 @@ export function App() {
             <h1 className="text-lg font-semibold tracking-tight text-white flex items-center gap-2">
               Gemini Unmark
               <span className="text-[11px] font-normal uppercase tracking-wider px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
-                100% Client-Side
+                {lamaServerAvailable ? "LaMa AI Powered" : "100% Client-Side"}
               </span>
             </h1>
             <p className="text-xs text-gray-400 hidden sm:block">
-              Precise shape-based AI watermark removal for Google Gemini & Imagen images
+              {lamaServerAvailable
+                ? "Powered by LaMa Neural AI for indistinguishable, zero-blur watermark removal"
+                : "Precise shape-based AI watermark removal for Google Gemini & Imagen images"}
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-2 sm:gap-3">
-          <div className="flex items-center gap-1.5 text-xs text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-3 py-1.5 rounded-lg">
-            <ShieldCheck className="w-4 h-4" />
-            <span className="hidden md:inline">Zero Server Uploads • 100% In-Browser</span>
-          </div>
+          {lamaServerAvailable ? (
+            <div className="flex items-center gap-1.5 text-xs text-emerald-400 bg-emerald-500/10 border border-emerald-500/25 px-3 py-1.5 rounded-lg shadow-sm shadow-emerald-500/10">
+              <Cpu className="w-4 h-4 text-emerald-400 animate-pulse" />
+              <span className="font-semibold hidden md:inline">LaMa Neural AI Active (Zero-Blur Native Quality)</span>
+              <span className="font-semibold md:hidden">LaMa AI Active</span>
+            </div>
+          ) : (
+            <div
+              className="flex items-center gap-1.5 text-xs text-amber-300 bg-amber-500/10 border border-amber-500/20 px-3 py-1.5 rounded-lg"
+              title="Run 'python server.py' to activate the 100% LaMa AI Neural Engine"
+            >
+              <ShieldCheck className="w-4 h-4 text-amber-400" />
+              <span className="hidden md:inline">In-Browser Fallback (Run 'python server.py' for LaMa AI)</span>
+              <span className="md:hidden">Client Mode</span>
+            </div>
+          )}
 
           <button
             onClick={() => setShowSettings(!showSettings)}
@@ -358,11 +415,33 @@ export function App() {
             <div className="flex items-center justify-between border-b border-gray-800 pb-3">
               <div className="flex items-center gap-2 text-sm font-semibold text-gray-200">
                 <Sliders className="w-4 h-4 text-indigo-400" />
-                Global Export Configuration
+                Global Engine & Export Configuration
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+              <div>
+                <label className="block text-gray-400 mb-1">Inpainting AI Engine</label>
+                <select
+                  value={engineMode}
+                  onChange={(e) => setEngineMode(e.target.value as any)}
+                  className="w-full bg-gray-900 border border-gray-700 rounded-lg px-2.5 py-1.5 text-gray-200 focus:outline-none focus:border-indigo-500"
+                >
+                  <option value="auto">
+                    Auto ({lamaServerAvailable ? "LaMa AI Neural Server" : "In-Browser Client"})
+                  </option>
+                  <option value="lama" disabled={!lamaServerAvailable}>
+                    LaMa Neural AI (Local Server: Zero Blur)
+                  </option>
+                  <option value="client">In-Browser Client (Offline Fallback)</option>
+                </select>
+                <span className="text-[10px] text-gray-500 mt-1 block">
+                  {lamaServerAvailable
+                    ? "✓ Connected to native Python LaMa ONNX engine"
+                    : "Tip: Run 'python server.py' to activate native LaMa ONNX quality"}
+                </span>
+              </div>
+
               <div>
                 <label className="block text-gray-400 mb-1">
                   Export Format {exportFormat === "jpg" && `(${Math.round(quality * 100)}% Quality)`}
@@ -575,6 +654,18 @@ export function App() {
                       {selectedItem.durationMs && (
                         <span className="text-[11px] text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
                           {selectedItem.durationMs}ms
+                        </span>
+                      )}
+                      {selectedItem.engine && (
+                        <span
+                          className={`text-[11px] font-semibold px-2 py-0.5 rounded border flex items-center gap-1 ${
+                            selectedItem.engine === "LaMa Neural AI"
+                              ? "text-emerald-400 bg-emerald-500/10 border-emerald-500/25"
+                              : "text-amber-300 bg-amber-500/10 border-amber-500/25"
+                          }`}
+                        >
+                          <Cpu className="w-3 h-3" />
+                          {selectedItem.engine}
                         </span>
                       )}
                     </div>
