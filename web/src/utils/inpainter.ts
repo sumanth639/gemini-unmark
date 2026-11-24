@@ -45,17 +45,17 @@ export interface InpaintResult {
 export function getScaledWatermark(imgWidth: number, imgHeight: number): WatermarkConfig {
   const scale = Math.max(0.4, Math.min(imgWidth, imgHeight) / 768.0);
 
-  const width = Math.max(24, Math.round(112 * scale));
-  const height = Math.max(24, Math.round(114 * scale));
-  const x = Math.max(0, Math.round(imgWidth - 138 * scale));
-  const y = Math.max(0, Math.round(imgHeight - 138 * scale));
+  const width = Math.max(40, Math.round(118 * scale));
+  const height = Math.max(40, Math.round(120 * scale));
+  const x = Math.max(0, Math.round(imgWidth - 142 * scale));
+  const y = Math.max(0, Math.round(imgHeight - 142 * scale));
 
   return {
     x,
     y,
     width,
     height,
-    grow: Math.max(2, Math.round(3 * scale)),
+    grow: Math.max(3, Math.round(4 * scale)),
     strength: DEFAULT_PRESET.strength,
     tone: 0,
   };
@@ -482,7 +482,7 @@ export async function processImageFile(
       formData.append("y0", box.y.toString());
       formData.append("x1", (box.x + box.width).toString());
       formData.append("y1", (box.y + box.height).toString());
-      formData.append("grow", box.grow.toString());
+      formData.append("grow", Math.max(4, box.grow).toString());
       formData.append("tone", (box.tone || 0).toString());
       formData.append("format", exportFormat);
       formData.append("quality", Math.round(quality * 100).toString());

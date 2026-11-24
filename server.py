@@ -16,7 +16,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from gemini_unmark.lama import LamaInpainter, DEFAULT_BOX
+from gemini_unmark.lama import LamaInpainter, DEFAULT_BOX, get_scaled_watermark_box
 from gemini_unmark.restorer import HybridRestorer
 from gemini_unmark.video import VideoWatermarkProcessor
 
@@ -70,10 +70,10 @@ async def inpaint_image(
     y0: int = Form(DEFAULT_BOX[1]),
     x1: int = Form(DEFAULT_BOX[2]),
     y1: int = Form(DEFAULT_BOX[3]),
-    grow: int = Form(3),
+    grow: int = Form(4),
     tone: int = Form(0),
-    auto_detect: bool = Form(True),
-    mode: str = Form("hybrid"),  # 'hybrid', 'lama', or 'reverse_alpha'
+    auto_detect: bool = Form(False),
+    mode: str = Form("lama"),
     format: str = Form("keep"),
     quality: int = Form(95),
 ):
@@ -84,14 +84,29 @@ async def inpaint_image(
     if img_bgr is None:
         return Response(content=b"Invalid image format", status_code=400)
 
-    # Run intelligent restoration (hybrid reverse alpha blending + LaMa neural synthesis)
-    cleaned_bgr, det = restorer.restore(
+    h, w = img_bgr.shape[:2]
+
+    # If default 1376x768 box sent or box collapsed/too small, automatically scale box to image resolution
+    scale = max(0.4, min(w, h) / 768.0)
+    min_dim = int(round(75 * scale))
+    cur_w = x1 - x0
+    cur_h = y1 - y0
+
+    if (x0, y0, x1, y1) == DEFAULT_BOX and (w != 1376 or h != 768):
+        box = get_scaled_watermark_box(w, h)
+    elif cur_w < min_dim or cur_h < min_dim or x1 <= x0 or y1 <= y0:
+        box = get_scaled_watermark_box(w, h)
+    else:
+        box = (max(0, x0), max(0, y0), min(w, x1), min(h, y1))
+
+    # Run direct high-fidelity LaMa AI Neural Inpainting with generous grow
+    effective_grow = max(4, grow)
+    cleaned_bgr = inpainter.inpaint(
         img_bgr,
-        box=(x0, y0, x1, y1),
-        grow=grow,
+        box=box,
+        grow=effective_grow,
         tone=tone,
-        mode=mode,
-        auto_detect=auto_detect,
+        auto_detect=False,
     )
 
     # Determine export format
@@ -115,10 +130,7 @@ async def inpaint_image(
         media_type=media_type,
         headers={
             "X-Duration-Ms": str(elapsed_ms),
-            "X-Engine": f"LaMa-{mode.capitalize()}",
-            "X-Detected-Variant": det.variant,
-            "X-Detected-Corner": det.corner,
-            "X-Detected-Confidence": str(det.confidence),
+            "X-Engine": "LaMa-Neural-AI",
         },
     )
 
