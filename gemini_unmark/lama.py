@@ -10,6 +10,8 @@ import cv2
 import numpy as np
 from PIL import Image
 
+from .detector import WatermarkDetector, DetectionResult, render_star_polygon
+
 MODEL_URL = "https://huggingface.co/Carve/LaMa-ONNX/resolve/main/lama_fp32.onnx"
 DEFAULT_MODEL_PATH = Path(__file__).resolve().parent.parent / "models" / "lama.onnx"
 
@@ -106,6 +108,7 @@ class LamaInpainter:
         self.model_path = Path(model_path) if model_path else DEFAULT_MODEL_PATH
         self._ensure_model()
         self._session = None
+        self.detector = WatermarkDetector()
 
     def _ensure_model(self):
         if not self.model_path.exists():
@@ -141,18 +144,33 @@ class LamaInpainter:
         box: Tuple[int, int, int, int] = DEFAULT_BOX,
         grow: int = 3,
         tone: int = 0,
+        auto_detect: bool = True,
     ) -> np.ndarray:
         """Inpaint watermark using LaMa with exact shape mask, preserving surrounding pixels.
 
+        auto_detect: Automatically locates Gemini sparkle stars anywhere in the image.
         tone: Tone adjustment from -50 (darken) to +50 (lighten), 0 = neutral AI tone.
         """
         h, w = img_bgr.shape[:2]
+        full_mask = None
 
-        # Automatically scale corner box if resolution differs from reference 1376x768
-        if box == DEFAULT_BOX and (w != 1376 or h != 768):
+        # 1. Automatic multi-scale watermark localization
+        if auto_detect and (box == DEFAULT_BOX or box is None):
+            det = self.detector.detect(img_bgr, grow=grow)
+            if det.detected:
+                box = det.bounding_box
+                full_mask = det.mask
+            else:
+                box = get_scaled_watermark_box(w, h)
+        elif box == DEFAULT_BOX and (w != 1376 or h != 768):
             box = get_scaled_watermark_box(w, h)
 
         x0, y0, x1, y1 = box
+
+        if full_mask is None:
+            star_mask, _ = create_precise_sparkle_mask(box, grow=grow)
+            full_mask = np.zeros((h, w), dtype=np.uint8)
+            full_mask[y0 : y0 + star_mask.shape[0], x0 : x0 + star_mask.shape[1]] = star_mask
 
         # Extract 512x512 context crop around the watermark
         crop_size = 512
@@ -168,13 +186,10 @@ class LamaInpainter:
             crop_bgr = img_bgr[crop_y0:crop_y1, crop_x0:crop_x1]
             crop_rgb = cv2.cvtColor(crop_bgr, cv2.COLOR_BGR2RGB)
 
-            star_mask, _ = create_precise_sparkle_mask(box, grow=grow)
-            mask_512 = np.zeros((crop_size, crop_size), dtype=np.uint8)
-            rx0, ry0 = x0 - crop_x0, y0 - crop_y0
-            mask_512[ry0 : ry0 + star_mask.shape[0], rx0 : rx0 + star_mask.shape[1]] = star_mask
+            mask_512 = full_mask[crop_y0:crop_y1, crop_x0:crop_x1].copy()
 
             # Dilate slightly in crop space so outer tips expand cleanly without edge clipping
-            k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
+            k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
             mask_512 = cv2.dilate(mask_512, k, iterations=1)
 
             # Normalize for LaMa
@@ -205,10 +220,6 @@ class LamaInpainter:
             return result
         else:
             # Fallback for small images (<512px)
-            star_mask, _ = create_precise_sparkle_mask(box, grow=grow)
-            full_mask = np.zeros((h, w), dtype=np.uint8)
-            full_mask[y0 : y0 + star_mask.shape[0], x0 : x0 + star_mask.shape[1]] = star_mask
-
             img_resized = cv2.resize(cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB), (512, 512))
             mask_resized = cv2.resize(full_mask, (512, 512), interpolation=cv2.INTER_NEAREST)
 

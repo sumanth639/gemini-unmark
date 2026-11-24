@@ -26,6 +26,7 @@ import {
   checkLocalLamaServer,
   getApiBaseUrl,
   setApiBaseUrl,
+  detectWatermarkApi,
 } from "./utils/inpainter";
 
 interface ProcessedItem {
@@ -153,7 +154,24 @@ export default function App() {
 
       for (const file of validFiles) {
         const dims = await getImageDimensions(file);
-        const autoBox = getScaledWatermark(dims.width, dims.height);
+        let autoBox = getScaledWatermark(dims.width, dims.height);
+
+        // Run multi-scale template matching detector
+        try {
+          const det = await detectWatermarkApi(file);
+          if (det && det.detected && det.confidence >= 0.25) {
+            autoBox = {
+              x: det.bounding_box.x,
+              y: det.bounding_box.y,
+              width: det.bounding_box.width,
+              height: det.bounding_box.height,
+              grow: 3,
+              tone: 0,
+            };
+          }
+        } catch {
+          // Fallback to autoBox
+        }
 
         newItems.push({
           id: `${file.name}-${file.lastModified}-${Math.random().toString(36).slice(2, 7)}`,

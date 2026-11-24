@@ -45,6 +45,18 @@ def health():
     }
 
 
+@app.post("/api/detect")
+async def detect_watermark_endpoint(file: UploadFile = File(...)):
+    content = await file.read()
+    nparr = np.frombuffer(content, np.uint8)
+    img_bgr = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
+    if img_bgr is None:
+        return Response(content=b"Invalid image format", status_code=400)
+
+    det = inpainter.detector.detect(img_bgr)
+    return det.to_dict()
+
+
 @app.post("/api/inpaint")
 async def inpaint_image(
     file: UploadFile = File(...),
@@ -54,6 +66,7 @@ async def inpaint_image(
     y1: int = Form(DEFAULT_BOX[3]),
     grow: int = Form(3),
     tone: int = Form(0),
+    auto_detect: bool = Form(True),
     format: str = Form("keep"),
     quality: int = Form(95),
 ):
@@ -64,8 +77,14 @@ async def inpaint_image(
     if img_bgr is None:
         return Response(content=b"Invalid image format", status_code=400)
 
-    # Run LaMa neural inpainting with exact shape mask and tone adjustment
-    cleaned_bgr = inpainter.inpaint(img_bgr, box=(x0, y0, x1, y1), grow=grow, tone=tone)
+    # Run LaMa neural inpainting with multi-scale template detection and shape masking
+    cleaned_bgr = inpainter.inpaint(
+        img_bgr,
+        box=(x0, y0, x1, y1),
+        grow=grow,
+        tone=tone,
+        auto_detect=auto_detect,
+    )
 
     # Determine export format
     ext = ".jpg"

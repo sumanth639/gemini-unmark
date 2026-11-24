@@ -111,6 +111,38 @@ export async function checkLocalLamaServer(customUrl?: string): Promise<{
   return { available: false, url: base };
 }
 
+export interface DetectionApiResponse {
+  detected: boolean;
+  stars: Array<{ x: number; y: number; size: number; score: number; kind: string }>;
+  bounding_box: { x: number; y: number; width: number; height: number };
+  confidence: number;
+}
+
+/**
+ * Automatically locate Gemini sparkle watermark(s) anywhere in the image using multi-scale template matching.
+ */
+export async function detectWatermarkApi(
+  file: File,
+  customUrl?: string
+): Promise<DetectionApiResponse | null> {
+  const base = customUrl || getApiBaseUrl();
+  try {
+    const formData = new FormData();
+    formData.append("file", file);
+    const res = await fetch(`${base}/api/detect`, {
+      method: "POST",
+      body: formData,
+      signal: AbortSignal.timeout(3000),
+    });
+    if (res.ok) {
+      return (await res.json()) as DetectionApiResponse;
+    }
+  } catch {
+    // Server offline or detection timeout
+  }
+  return null;
+}
+
 /**
  * Helper to get natural dimensions of an image File.
  */
@@ -442,6 +474,7 @@ export async function processImageFile(
       formData.append("tone", (box.tone || 0).toString());
       formData.append("format", exportFormat);
       formData.append("quality", Math.round(quality * 100).toString());
+      formData.append("auto_detect", "true");
 
       const res = await fetch(`${getApiBaseUrl()}/api/inpaint`, {
         method: "POST",
