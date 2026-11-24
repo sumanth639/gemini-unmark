@@ -13,6 +13,7 @@ export interface WatermarkConfig {
   height: number;
   grow: number;
   strength?: number;
+  tone?: number; // Tone adjustment: -50 (darken) to +50 (lighten), 0 = neutral
 }
 
 export const DEFAULT_PRESET = {
@@ -24,6 +25,7 @@ export const DEFAULT_PRESET = {
   height: 50,
   grow: 3,
   strength: 5,
+  tone: 0,
 };
 
 export interface InpaintResult {
@@ -50,6 +52,7 @@ export function getScaledWatermark(imgWidth: number, imgHeight: number): Waterma
     height: Math.max(16, Math.round(DEFAULT_PRESET.height * scaleY)),
     grow: Math.max(2, Math.round(DEFAULT_PRESET.grow * Math.min(scaleX, scaleY))),
     strength: DEFAULT_PRESET.strength,
+    tone: 0,
   };
 }
 
@@ -371,13 +374,17 @@ export function inpaintCanvas(
     }
   }
 
+  // Apply tone adjustment (lighten or darken masked patch)
+  const tone = box.tone || 0;
+  const toneFactor = tone !== 0 ? Math.max(0.2, Math.min(2.5, 1.0 + (tone / 100.0))) : 1.0;
+
   // Write back inpainted pixels smoothly
   for (let i = 0; i < isMasked.length; i++) {
     if (isMasked[i]) {
       const p = i * 4;
-      img[p] = Math.round(rBuf[i]);
-      img[p + 1] = Math.round(gBuf[i]);
-      img[p + 2] = Math.round(bBuf[i]);
+      img[p] = Math.max(0, Math.min(255, Math.round(rBuf[i] * toneFactor)));
+      img[p + 1] = Math.max(0, Math.min(255, Math.round(gBuf[i] * toneFactor)));
+      img[p + 2] = Math.max(0, Math.min(255, Math.round(bBuf[i] * toneFactor)));
     }
   }
 
@@ -410,6 +417,7 @@ export async function processImageFile(
       formData.append("x1", (box.x + box.width).toString());
       formData.append("y1", (box.y + box.height).toString());
       formData.append("grow", box.grow.toString());
+      formData.append("tone", (box.tone || 0).toString());
       formData.append("format", exportFormat);
       formData.append("quality", Math.round(quality * 100).toString());
 

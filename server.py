@@ -53,6 +53,7 @@ async def inpaint_image(
     x1: int = Form(DEFAULT_BOX[2]),
     y1: int = Form(DEFAULT_BOX[3]),
     grow: int = Form(3),
+    tone: int = Form(0),
     format: str = Form("keep"),
     quality: int = Form(95),
 ):
@@ -63,8 +64,8 @@ async def inpaint_image(
     if img_bgr is None:
         return Response(content=b"Invalid image format", status_code=400)
 
-    # Run LaMa neural inpainting with exact shape mask
-    cleaned_bgr = inpainter.inpaint(img_bgr, box=(x0, y0, x1, y1), grow=grow)
+    # Run LaMa neural inpainting with exact shape mask and tone adjustment
+    cleaned_bgr = inpainter.inpaint(img_bgr, box=(x0, y0, x1, y1), grow=grow, tone=tone)
 
     # Determine export format
     ext = ".jpg"

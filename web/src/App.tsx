@@ -953,6 +953,46 @@ export default function App() {
                         </div>
                       </div>
 
+                      {/* Tone Adjustment (Lighten / Darken) */}
+                      <div>
+                        <div className="flex justify-between text-zinc-400 mb-1 text-[11px]">
+                          <span>Tone (Lighten / Darken)</span>
+                          <span
+                            className={`font-mono text-[11px] ${
+                              (selectedItem.box.tone || 0) > 0
+                                ? "text-amber-300"
+                                : (selectedItem.box.tone || 0) < 0
+                                ? "text-blue-300"
+                                : "text-zinc-200"
+                            }`}
+                          >
+                            {(selectedItem.box.tone || 0) > 0
+                              ? `+${selectedItem.box.tone}% Light`
+                              : (selectedItem.box.tone || 0) < 0
+                              ? `${selectedItem.box.tone}% Dark`
+                              : "0% Neutral"}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="range"
+                            min="-50"
+                            max="50"
+                            step="1"
+                            value={selectedItem.box.tone || 0}
+                            onChange={(e) => updateSelectedBox({ tone: Number(e.target.value) })}
+                            className="flex-1 accent-white"
+                          />
+                          <button
+                            onClick={() => updateSelectedBox({ tone: 0 })}
+                            className="text-[10px] text-zinc-500 hover:text-zinc-300 w-12 text-right font-mono"
+                            title="Reset tone to 0% neutral"
+                          >
+                            Reset
+                          </button>
+                        </div>
+                      </div>
+
                       {/* Presets */}
                       <div className="pt-2 border-t border-zinc-800">
                         <div className="grid grid-cols-2 gap-1.5">

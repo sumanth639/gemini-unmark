@@ -99,8 +99,12 @@ class LamaInpainter:
         img_bgr: np.ndarray,
         box: Tuple[int, int, int, int] = DEFAULT_BOX,
         grow: int = 3,
+        tone: int = 0,
     ) -> np.ndarray:
-        """Inpaint watermark using LaMa with exact shape mask, preserving surrounding pixels."""
+        """Inpaint watermark using LaMa with exact shape mask, preserving surrounding pixels.
+
+        tone: Tone adjustment from -50 (darken) to +50 (lighten), 0 = neutral AI tone.
+        """
         h, w = img_bgr.shape[:2]
         x0, y0, x1, y1 = box
 
@@ -141,6 +145,11 @@ class LamaInpainter:
             ).astype(np.uint8)
             out_bgr = cv2.cvtColor(out_rgb, cv2.COLOR_RGB2BGR)
 
+            # Tone adjustment (lighten or darken masked patch)
+            if tone != 0:
+                factor = max(0.2, min(2.5, 1.0 + (tone / 100.0)))
+                out_bgr = np.clip(out_bgr.astype(np.float32) * factor, 0, 255).astype(np.uint8)
+
             # Feather mask edge (3x3 gaussian blur) for seamless border transition
             feather = cv2.GaussianBlur(mask_512.astype(np.float32) / 255.0, (5, 5), 0)[..., None]
             blended = (out_bgr.astype(float) * feather + crop_bgr.astype(float) * (1.0 - feather)).astype(np.uint8)
@@ -164,6 +173,10 @@ class LamaInpainter:
             out = self.session.run(None, {"image": img_masked, "mask": mask_f})[0]
             out_rgb = np.clip(out[0].transpose(1, 2, 0), 0, 255).astype(np.uint8)
             out_bgr = cv2.resize(cv2.cvtColor(out_rgb, cv2.COLOR_RGB2BGR), (w, h))
+
+            if tone != 0:
+                factor = max(0.2, min(2.5, 1.0 + (tone / 100.0)))
+                out_bgr = np.clip(out_bgr.astype(np.float32) * factor, 0, 255).astype(np.uint8)
 
             feather = cv2.GaussianBlur(full_mask.astype(np.float32) / 255.0, (3, 3), 0)[..., None]
             return (out_bgr.astype(float) * feather + img_bgr.astype(float) * (1.0 - feather)).astype(np.uint8)
