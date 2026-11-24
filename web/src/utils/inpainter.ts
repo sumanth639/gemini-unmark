@@ -11,6 +11,7 @@ export interface WatermarkConfig {
   width: number;
   height: number;
   grow: number;
+  strength?: number;
 }
 
 export const DEFAULT_PRESET = {
@@ -21,6 +22,7 @@ export const DEFAULT_PRESET = {
   width: 50,
   height: 50,
   grow: 3,
+  strength: 5,
 };
 
 /**
@@ -36,6 +38,7 @@ export function getScaledWatermark(imgWidth: number, imgHeight: number): Waterma
     width: Math.max(16, Math.round(DEFAULT_PRESET.width * scaleX)),
     height: Math.max(16, Math.round(DEFAULT_PRESET.height * scaleY)),
     grow: Math.max(2, Math.round(DEFAULT_PRESET.grow * Math.min(scaleX, scaleY))),
+    strength: DEFAULT_PRESET.strength,
   };
 }
 
@@ -140,9 +143,10 @@ export function inpaintCanvas(
 
   if (maskedCount === 0) return;
 
-  // Fast iterative multi-pass inpainting using edge-preserving directional diffusion
-  const radius = Math.max(4, Math.round(box.width * 0.12));
-  const passes = 4;
+  // Iterative multi-pass inpainting with user-controlled strength
+  const strength = box.strength || 5;
+  const radius = Math.max(3, Math.round(box.width * (0.08 + strength * 0.012)));
+  const passes = Math.max(2, Math.min(10, Math.round(strength * 1.2)));
 
   const rBuf = new Float32Array(subW * subH);
   const gBuf = new Float32Array(subW * subH);
