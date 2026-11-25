@@ -1220,15 +1220,10 @@ export default function App() {
                       </>
                     )}
 
-                    {/* Custom Geometric Pixel Loader Overlay */}
+                    {/* Classic Horizontal Scanner Line sweeping up and down */}
                     {selectedItem.status === "processing" && (
-                      <div className="absolute inset-0 bg-black/70 backdrop-blur-sm flex flex-col items-center justify-center z-40 text-white rounded-sm select-none p-4 animate-in fade-in duration-150">
-                        <div className="bg-zinc-950/90 border border-zinc-800 rounded-2xl px-8 py-7 shadow-2xl backdrop-blur-md flex flex-col items-center gap-4">
-                          <div className="loader" />
-                          <span className="text-xs font-semibold text-zinc-200 tracking-wider uppercase font-mono mt-1">
-                            Cleaning watermark
-                          </span>
-                        </div>
+                      <div className="absolute inset-0 pointer-events-none z-40 overflow-hidden">
+                        <div className="classic-scan-line" />
                       </div>
                     )}
                   </div>
