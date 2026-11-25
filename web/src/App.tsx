@@ -1042,14 +1042,14 @@ export default function App() {
                           </>
                         )}
 
-                        {/* Interactive Target Box with Drag and Resize Handles */}
+                        {/* Interactive Target Box with Ultra-Thin Hairline Border and Crisp Handles */}
                         {((selectedItem.status !== "done" && showTargetBox) ||
                           editorMode === "adjust" ||
                           (showTargetBox && !selectedItem.previewUrl)) &&
                           selectedItem.width > 0 &&
                           selectedItem.height > 0 && (
                             <div
-                              className="target-box-container absolute border-2 border-red-500 bg-red-500/15 shadow-[0_0_12px_rgba(239,68,68,0.7)] cursor-move select-none z-30 touch-none"
+                              className="target-box-container absolute border border-red-500 bg-transparent hover:bg-red-500/5 shadow-[0_0_0_1px_rgba(0,0,0,0.5)] cursor-move select-none z-30 touch-none"
                               style={{
                                 left: `${(selectedItem.box.x / selectedItem.width) * 100}%`,
                                 top: `${(selectedItem.box.y / selectedItem.height) * 100}%`,
@@ -1058,62 +1058,58 @@ export default function App() {
                               }}
                               onPointerDown={handleBoxPointerDown}
                             >
-                              {/* Dimension & Coordinates Badge */}
-                              <div className="absolute -top-6 left-0 bg-red-600/95 text-white text-[9px] px-1.5 py-0.5 rounded font-mono shadow whitespace-nowrap pointer-events-none flex items-center gap-1.5 border border-red-400/40">
-                                <span className="font-semibold">
+                              {/* Sleek Coordinates Badge */}
+                              <div className="absolute -top-5 left-0 bg-black/85 text-zinc-300 text-[8.5px] px-1 py-0.2 rounded font-mono shadow whitespace-nowrap pointer-events-none flex items-center gap-1 border border-zinc-800">
+                                <span className="text-white font-medium">
                                   {selectedItem.box.width}×{selectedItem.box.height}
                                 </span>
-                                <span className="opacity-75">
+                                <span className="text-zinc-500">
                                   ({selectedItem.box.x}, {selectedItem.box.y})
                                 </span>
                                 {selectedItem.isManualBox ? (
-                                  <span className="bg-amber-400 text-black px-1 rounded-xs font-bold text-[8px]">
-                                    CUSTOM
-                                  </span>
+                                  <span className="text-amber-400 font-semibold text-[7.5px]">CUSTOM</span>
                                 ) : (
-                                  <span className="bg-emerald-400 text-black px-1 rounded-xs font-bold text-[8px]">
-                                    AI
-                                  </span>
+                                  <span className="text-emerald-400 font-semibold text-[7.5px]">AI</span>
                                 )}
                               </div>
 
-                              {/* 4 Corner Handles */}
+                              {/* 4 Small Crisp Corner Handles */}
                               <div
-                                className="absolute -top-1.5 -left-1.5 w-3.5 h-3.5 bg-red-500 border border-white rounded-xs cursor-nwse-resize shadow-md hover:scale-125 transition-transform"
+                                className="absolute -top-1 -left-1 w-2 h-2 bg-white border border-red-600 rounded-[1px] cursor-nwse-resize shadow-sm hover:scale-150 transition-transform"
                                 onPointerDown={(e) => handleResizePointerDown(e, "nw")}
                                 title="Drag to resize"
                               />
                               <div
-                                className="absolute -top-1.5 -right-1.5 w-3.5 h-3.5 bg-red-500 border border-white rounded-xs cursor-nesw-resize shadow-md hover:scale-125 transition-transform"
+                                className="absolute -top-1 -right-1 w-2 h-2 bg-white border border-red-600 rounded-[1px] cursor-nesw-resize shadow-sm hover:scale-150 transition-transform"
                                 onPointerDown={(e) => handleResizePointerDown(e, "ne")}
                                 title="Drag to resize"
                               />
                               <div
-                                className="absolute -bottom-1.5 -left-1.5 w-3.5 h-3.5 bg-red-500 border border-white rounded-xs cursor-nesw-resize shadow-md hover:scale-125 transition-transform"
+                                className="absolute -bottom-1 -left-1 w-2 h-2 bg-white border border-red-600 rounded-[1px] cursor-nesw-resize shadow-sm hover:scale-150 transition-transform"
                                 onPointerDown={(e) => handleResizePointerDown(e, "sw")}
                                 title="Drag to resize"
                               />
                               <div
-                                className="absolute -bottom-1.5 -right-1.5 w-3.5 h-3.5 bg-red-500 border border-white rounded-xs cursor-nwse-resize shadow-md hover:scale-125 transition-transform"
+                                className="absolute -bottom-1 -right-1 w-2 h-2 bg-white border border-red-600 rounded-[1px] cursor-nwse-resize shadow-sm hover:scale-150 transition-transform"
                                 onPointerDown={(e) => handleResizePointerDown(e, "se")}
                                 title="Drag to resize"
                               />
 
-                              {/* 4 Edge Handles */}
+                              {/* Edge Hit-areas for resizing without visual clutter */}
                               <div
-                                className="absolute -top-1 left-1/2 -translate-x-1/2 w-5 h-2 bg-red-500/90 border border-white/80 rounded-xs cursor-ns-resize shadow"
+                                className="absolute -top-1 left-2 right-2 h-2 cursor-ns-resize hover:bg-red-400/30 transition-colors"
                                 onPointerDown={(e) => handleResizePointerDown(e, "n")}
                               />
                               <div
-                                className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-5 h-2 bg-red-500/90 border border-white/80 rounded-xs cursor-ns-resize shadow"
+                                className="absolute -bottom-1 left-2 right-2 h-2 cursor-ns-resize hover:bg-red-400/30 transition-colors"
                                 onPointerDown={(e) => handleResizePointerDown(e, "s")}
                               />
                               <div
-                                className="absolute top-1/2 -left-1 -translate-y-1/2 w-2 h-5 bg-red-500/90 border border-white/80 rounded-xs cursor-ew-resize shadow"
+                                className="absolute top-2 bottom-2 -left-1 w-2 cursor-ew-resize hover:bg-red-400/30 transition-colors"
                                 onPointerDown={(e) => handleResizePointerDown(e, "w")}
                               />
                               <div
-                                className="absolute top-1/2 -right-1 -translate-y-1/2 w-2 h-5 bg-red-500/90 border border-white/80 rounded-xs cursor-ew-resize shadow"
+                                className="absolute top-2 bottom-2 -right-1 w-2 cursor-ew-resize hover:bg-red-400/30 transition-colors"
                                 onPointerDown={(e) => handleResizePointerDown(e, "e")}
                               />
                             </div>
