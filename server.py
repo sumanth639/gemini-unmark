@@ -97,19 +97,46 @@ async def inpaint_image(
 
     h, w = img_bgr.shape[:2]
 
-    # ── Single detection pass; result is forwarded into restore() ────────────
+    # ── Detection pass ─────────────────────────────────────────────────────────
     if auto_detect:
         detection = restorer.detector.detect(img_bgr, grow=grow)
     else:
-        # Manual box supplied by frontend — build a minimal DetectionResult
+        # Manual box supplied by frontend — build a proper DetectionResult with
+        # scaled alpha mask and star inpaint mask at user's exact coordinates.
         from gemini_unmark.detector import DetectionResult, DetectedStar
         bx0 = max(0, x0); by0 = max(0, y0)
-        bx1 = min(w, x1 if x1 > x0 else w); by1 = min(h, y1 if y1 > y0 else h)
+        bx1 = min(w, x1 if x1 > x0 else (bx0 + 48))
+        by1 = min(h, y1 if y1 > y0 else (by0 + 48))
+        bw = max(16, bx1 - bx0)
+        bh = max(16, by1 - by0)
+        cx = bx0 + bw // 2
+        cy = by0 + bh // 2
+        sz = max(bw, bh)
+
+        star = DetectedStar(
+            x=cx,
+            y=cy,
+            size=sz,
+            score=1.0,
+            kind="large",
+            polarity="light",
+            estimated_alpha=0.30,
+        )
+        manual_mask = restorer.detector._build_binary_mask(h, w, [star], grow=grow)
+        manual_alpha = restorer.detector._build_scaled_alpha_map(h, w, star)
+
         detection = DetectionResult(
-            detected=False,
-            stars=[],
+            detected=True,
+            stars=[star],
             bounding_box=(bx0, by0, bx1, by1),
-            confidence=0.0,
+            confidence=1.0,
+            detected_scale=sz / float(restorer.detector._ref_size),
+            variant="custom",
+            corner="custom",
+            polarity="light",
+            avg_alpha=0.30,
+            mask=manual_mask,
+            alpha_mask=manual_alpha,
         )
 
     cleaned_bgr, _ = restorer.restore(

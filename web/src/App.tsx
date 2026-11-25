@@ -50,6 +50,8 @@ interface ProcessedItem {
   error?: string;
   box: WatermarkConfig;
   detection?: DetectionApiResponse | null;
+  isManualBox?: boolean;
+  isDetecting?: boolean;
 }
 
 export default function App() {
@@ -63,12 +65,13 @@ export default function App() {
   const [zoomCorner, setZoomCorner] = useState(false);
   const [editorMode, setEditorMode] = useState<"preview" | "adjust">("preview");
   const [enableAdvancedControls, setEnableAdvancedControls] = useState(false);
-  const [showTargetBox, setShowTargetBox] = useState(false);
+  const [showTargetBox, setShowTargetBox] = useState(true);
   const [lamaServerAvailable, setLamaServerAvailable] = useState<boolean>(true);
   const [engineMode, setEngineMode] = useState<"auto" | "lama" | "client">("auto");
   const [customApiUrl, setCustomApiUrl] = useState<string>(() => getApiBaseUrl());
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const imageFrameRef = useRef<HTMLDivElement>(null);
 
   // Poll local LaMa AI server health
   useEffect(() => {
@@ -223,6 +226,8 @@ export default function App() {
           isVideo,
           box: autoBox,
           detection: detResult,
+          isManualBox: false,
+          isDetecting: false,
           originalUrl: URL.createObjectURL(file),
         });
       }
@@ -285,7 +290,8 @@ export default function App() {
           boxToUse,
           exportFormat,
           quality,
-          engineMode
+          engineMode,
+          item.isManualBox || false
         );
 
         setItems((prev) =>
@@ -355,7 +361,8 @@ export default function App() {
             item.box,
             exportFormat,
             quality,
-            engineMode
+            engineMode,
+            item.isManualBox || false
           );
 
           setItems((prev) =>
@@ -450,13 +457,207 @@ export default function App() {
   };
 
   // Update box parameter for current selected item
-  const updateSelectedBox = (updates: Partial<WatermarkConfig>) => {
+  const updateSelectedBox = (updates: Partial<WatermarkConfig>, markManual = false) => {
     if (!selectedItem) return;
     const newBox = { ...selectedItem.box, ...updates };
 
     setItems((prev) =>
-      prev.map((it) => (it.id === selectedItem.id ? { ...it, box: newBox } : it))
+      prev.map((it) =>
+        it.id === selectedItem.id
+          ? {
+              ...it,
+              box: newBox,
+              isManualBox: markManual ? true : it.isManualBox,
+            }
+          : it
+      )
     );
+  };
+
+  // Auto-detect / Find watermark using AI
+  const findWatermark = async (itemId?: string) => {
+    const targetId = itemId || selectedItem?.id;
+    if (!targetId) return;
+    const item = items.find((it) => it.id === targetId);
+    if (!item || item.isVideo) return;
+
+    setItems((prev) =>
+      prev.map((it) => (it.id === targetId ? { ...it, isDetecting: true } : it))
+    );
+
+    try {
+      const det = await detectWatermarkApi(item.file);
+      if (det && det.detected && det.bounding_box) {
+        setItems((prev) =>
+          prev.map((it) =>
+            it.id === targetId
+              ? {
+                  ...it,
+                  isDetecting: false,
+                  isManualBox: false,
+                  detection: det,
+                  box: {
+                    ...it.box,
+                    x: det.bounding_box.x,
+                    y: det.bounding_box.y,
+                    width: det.bounding_box.width,
+                    height: det.bounding_box.height,
+                  },
+                }
+              : it
+          )
+        );
+      } else {
+        const fb = getScaledWatermark(item.width, item.height);
+        setItems((prev) =>
+          prev.map((it) =>
+            it.id === targetId
+              ? {
+                  ...it,
+                  isDetecting: false,
+                  isManualBox: false,
+                  detection: det,
+                  box: {
+                    ...it.box,
+                    x: fb.x,
+                    y: fb.y,
+                    width: fb.width,
+                    height: fb.height,
+                  },
+                }
+              : it
+          )
+        );
+      }
+    } catch {
+      setItems((prev) =>
+        prev.map((it) => (it.id === targetId ? { ...it, isDetecting: false } : it))
+      );
+    }
+  };
+
+  // Drag to move target box
+  const handleBoxPointerDown = (e: React.PointerEvent) => {
+    if (!selectedItem || selectedItem.isVideo) return;
+    e.stopPropagation();
+    e.preventDefault();
+
+    const startClientX = e.clientX;
+    const startClientY = e.clientY;
+    const startBoxX = selectedItem.box.x;
+    const startBoxY = selectedItem.box.y;
+    const frameRect = imageFrameRef.current?.getBoundingClientRect();
+    if (!frameRect || frameRect.width === 0 || frameRect.height === 0) return;
+
+    const pxToImgX = selectedItem.width / frameRect.width;
+    const pxToImgY = selectedItem.height / frameRect.height;
+
+    const onPointerMove = (moveEvt: PointerEvent) => {
+      const dx = (moveEvt.clientX - startClientX) * pxToImgX;
+      const dy = (moveEvt.clientY - startClientY) * pxToImgY;
+      const newX = Math.round(
+        Math.max(0, Math.min(selectedItem.width - selectedItem.box.width, startBoxX + dx))
+      );
+      const newY = Math.round(
+        Math.max(0, Math.min(selectedItem.height - selectedItem.box.height, startBoxY + dy))
+      );
+      updateSelectedBox({ x: newX, y: newY }, true);
+    };
+
+    const onPointerUp = () => {
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+    };
+
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp);
+  };
+
+  // Drag to resize target box (8 directions)
+  const handleResizePointerDown = (
+    e: React.PointerEvent,
+    dir: "nw" | "ne" | "sw" | "se" | "n" | "s" | "w" | "e"
+  ) => {
+    if (!selectedItem || selectedItem.isVideo) return;
+    e.stopPropagation();
+    e.preventDefault();
+
+    const startClientX = e.clientX;
+    const startClientY = e.clientY;
+    const startBox = { ...selectedItem.box };
+    const frameRect = imageFrameRef.current?.getBoundingClientRect();
+    if (!frameRect || frameRect.width === 0 || frameRect.height === 0) return;
+
+    const pxToImgX = selectedItem.width / frameRect.width;
+    const pxToImgY = selectedItem.height / frameRect.height;
+
+    const onPointerMove = (moveEvt: PointerEvent) => {
+      const dx = (moveEvt.clientX - startClientX) * pxToImgX;
+      const dy = (moveEvt.clientY - startClientY) * pxToImgY;
+      let newX = startBox.x;
+      let newY = startBox.y;
+      let newW = startBox.width;
+      let newH = startBox.height;
+
+      if (dir.includes("w")) {
+        const rightEdge = startBox.x + startBox.width;
+        newX = Math.round(Math.max(0, Math.min(rightEdge - 16, startBox.x + dx)));
+        newW = Math.round(rightEdge - newX);
+      } else if (dir.includes("e")) {
+        newW = Math.round(
+          Math.max(16, Math.min(selectedItem.width - startBox.x, startBox.width + dx))
+        );
+      }
+
+      if (dir.includes("n")) {
+        const bottomEdge = startBox.y + startBox.height;
+        newY = Math.round(Math.max(0, Math.min(bottomEdge - 16, startBox.y + dy)));
+        newH = Math.round(bottomEdge - newY);
+      } else if (dir.includes("s")) {
+        newH = Math.round(
+          Math.max(16, Math.min(selectedItem.height - startBox.y, startBox.height + dy))
+        );
+      }
+
+      updateSelectedBox({ x: newX, y: newY, width: newW, height: newH }, true);
+    };
+
+    const onPointerUp = () => {
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+    };
+
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp);
+  };
+
+  // Click on canvas to move box center
+  const handleImageCanvasClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!selectedItem || selectedItem.isVideo) return;
+    const frameRect = imageFrameRef.current?.getBoundingClientRect();
+    if (!frameRect || frameRect.width === 0 || frameRect.height === 0) return;
+
+    const clickX = (e.clientX - frameRect.left) / frameRect.width;
+    const clickY = (e.clientY - frameRect.top) / frameRect.height;
+    const newX = Math.round(
+      Math.max(
+        0,
+        Math.min(
+          selectedItem.width - selectedItem.box.width,
+          clickX * selectedItem.width - selectedItem.box.width / 2
+        )
+      )
+    );
+    const newY = Math.round(
+      Math.max(
+        0,
+        Math.min(
+          selectedItem.height - selectedItem.box.height,
+          clickY * selectedItem.height - selectedItem.box.height / 2
+        )
+      )
+    );
+    updateSelectedBox({ x: newX, y: newY }, true);
   };
 
   const totalDone = items.filter((it) => it.status === "done").length;
@@ -770,34 +971,13 @@ export default function App() {
                 <div className="relative w-full h-[580px] bg-black/95 rounded-xl overflow-hidden select-none border border-zinc-850 flex items-center justify-center p-2">
                   {/* Inner Image Frame */}
                   <div
+                    ref={imageFrameRef}
                     className={`relative inline-block max-w-full max-h-full transition-transform duration-200 ${
                       zoomCorner ? "scale-[3.5] origin-bottom-right" : ""
                     }`}
                     onClick={(e) => {
-                      if (editorMode !== "adjust") return;
-                      const rect = e.currentTarget.getBoundingClientRect();
-                      if (rect.width <= 0 || rect.height <= 0) return;
-                      const clickX = (e.clientX - rect.left) / rect.width;
-                      const clickY = (e.clientY - rect.top) / rect.height;
-                      const newX = Math.round(
-                        Math.max(
-                          0,
-                          Math.min(
-                            selectedItem.width - selectedItem.box.width,
-                            clickX * selectedItem.width - selectedItem.box.width / 2
-                          )
-                        )
-                      );
-                      const newY = Math.round(
-                        Math.max(
-                          0,
-                          Math.min(
-                            selectedItem.height - selectedItem.box.height,
-                            clickY * selectedItem.height - selectedItem.box.height / 2
-                          )
-                        )
-                      );
-                      updateSelectedBox({ x: newX, y: newY });
+                      if ((e.target as HTMLElement).closest(".target-box-container")) return;
+                      handleImageCanvasClick(e);
                     }}
                   >
                     {/* If Video File */}
@@ -862,22 +1042,80 @@ export default function App() {
                           </>
                         )}
 
-                        {/* Target Box Indicator */}
-                        {(editorMode === "adjust" || showTargetBox) &&
+                        {/* Interactive Target Box with Drag and Resize Handles */}
+                        {((selectedItem.status !== "done" && showTargetBox) ||
+                          editorMode === "adjust" ||
+                          (showTargetBox && !selectedItem.previewUrl)) &&
                           selectedItem.width > 0 &&
                           selectedItem.height > 0 && (
                             <div
-                              className="absolute pointer-events-none border border-red-500 bg-red-500/10 shadow-[0_0_8px_rgba(239,68,68,0.5)]"
+                              className="target-box-container absolute border-2 border-red-500 bg-red-500/15 shadow-[0_0_12px_rgba(239,68,68,0.7)] cursor-move select-none z-30 touch-none"
                               style={{
                                 left: `${(selectedItem.box.x / selectedItem.width) * 100}%`,
                                 top: `${(selectedItem.box.y / selectedItem.height) * 100}%`,
                                 width: `${(selectedItem.box.width / selectedItem.width) * 100}%`,
                                 height: `${(selectedItem.box.height / selectedItem.height) * 100}%`,
                               }}
+                              onPointerDown={handleBoxPointerDown}
                             >
-                              <div className="absolute -top-4 left-0 bg-red-600 text-white text-[8px] px-1 py-0.2 rounded font-mono shadow whitespace-nowrap">
-                                {selectedItem.box.width}×{selectedItem.box.height}
+                              {/* Dimension & Coordinates Badge */}
+                              <div className="absolute -top-6 left-0 bg-red-600/95 text-white text-[9px] px-1.5 py-0.5 rounded font-mono shadow whitespace-nowrap pointer-events-none flex items-center gap-1.5 border border-red-400/40">
+                                <span className="font-semibold">
+                                  {selectedItem.box.width}×{selectedItem.box.height}
+                                </span>
+                                <span className="opacity-75">
+                                  ({selectedItem.box.x}, {selectedItem.box.y})
+                                </span>
+                                {selectedItem.isManualBox ? (
+                                  <span className="bg-amber-400 text-black px-1 rounded-xs font-bold text-[8px]">
+                                    CUSTOM
+                                  </span>
+                                ) : (
+                                  <span className="bg-emerald-400 text-black px-1 rounded-xs font-bold text-[8px]">
+                                    AI
+                                  </span>
+                                )}
                               </div>
+
+                              {/* 4 Corner Handles */}
+                              <div
+                                className="absolute -top-1.5 -left-1.5 w-3.5 h-3.5 bg-red-500 border border-white rounded-xs cursor-nwse-resize shadow-md hover:scale-125 transition-transform"
+                                onPointerDown={(e) => handleResizePointerDown(e, "nw")}
+                                title="Drag to resize"
+                              />
+                              <div
+                                className="absolute -top-1.5 -right-1.5 w-3.5 h-3.5 bg-red-500 border border-white rounded-xs cursor-nesw-resize shadow-md hover:scale-125 transition-transform"
+                                onPointerDown={(e) => handleResizePointerDown(e, "ne")}
+                                title="Drag to resize"
+                              />
+                              <div
+                                className="absolute -bottom-1.5 -left-1.5 w-3.5 h-3.5 bg-red-500 border border-white rounded-xs cursor-nesw-resize shadow-md hover:scale-125 transition-transform"
+                                onPointerDown={(e) => handleResizePointerDown(e, "sw")}
+                                title="Drag to resize"
+                              />
+                              <div
+                                className="absolute -bottom-1.5 -right-1.5 w-3.5 h-3.5 bg-red-500 border border-white rounded-xs cursor-nwse-resize shadow-md hover:scale-125 transition-transform"
+                                onPointerDown={(e) => handleResizePointerDown(e, "se")}
+                                title="Drag to resize"
+                              />
+
+                              {/* 4 Edge Handles */}
+                              <div
+                                className="absolute -top-1 left-1/2 -translate-x-1/2 w-5 h-2 bg-red-500/90 border border-white/80 rounded-xs cursor-ns-resize shadow"
+                                onPointerDown={(e) => handleResizePointerDown(e, "n")}
+                              />
+                              <div
+                                className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-5 h-2 bg-red-500/90 border border-white/80 rounded-xs cursor-ns-resize shadow"
+                                onPointerDown={(e) => handleResizePointerDown(e, "s")}
+                              />
+                              <div
+                                className="absolute top-1/2 -left-1 -translate-y-1/2 w-2 h-5 bg-red-500/90 border border-white/80 rounded-xs cursor-ew-resize shadow"
+                                onPointerDown={(e) => handleResizePointerDown(e, "w")}
+                              />
+                              <div
+                                className="absolute top-1/2 -right-1 -translate-y-1/2 w-2 h-5 bg-red-500/90 border border-white/80 rounded-xs cursor-ew-resize shadow"
+                                onPointerDown={(e) => handleResizePointerDown(e, "e")}
+                              />
                             </div>
                           )}
                       </>
@@ -957,15 +1195,57 @@ export default function App() {
                   )}
 
                   {/* Current Image Main Action */}
-                  <div className="flex flex-col gap-2">
+                  <div className="flex flex-col gap-2.5">
                     {selectedItem.status === "pending" && (
-                      <button
-                        onClick={() => processSingleItem(selectedItem.id)}
-                        disabled={isProcessing}
-                        className="w-full py-2.5 rounded-lg bg-white hover:bg-zinc-200 text-zinc-950 font-semibold text-xs transition shadow-sm flex items-center justify-center gap-2"
-                      >
-                        {selectedItem.isVideo ? "Clean this video" : "Clean this image"}
-                      </button>
+                      <>
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            onClick={() => findWatermark(selectedItem.id)}
+                            disabled={selectedItem.isDetecting || isProcessing}
+                            className="py-2.5 px-3 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700 font-medium text-xs transition flex items-center justify-center gap-1.5 shadow-sm"
+                            title="Auto-detect watermark location using AI"
+                          >
+                            {selectedItem.isDetecting ? (
+                              <>
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                <span>Scanning...</span>
+                              </>
+                            ) : (
+                              <>
+                                <Crosshair className="w-3.5 h-3.5 text-red-400" />
+                                <span>Find Watermark</span>
+                              </>
+                            )}
+                          </button>
+
+                          <button
+                            onClick={() => processSingleItem(selectedItem.id)}
+                            disabled={isProcessing || selectedItem.isDetecting}
+                            className="py-2.5 px-3 rounded-lg bg-white hover:bg-zinc-200 text-zinc-950 font-semibold text-xs transition shadow-sm flex items-center justify-center gap-1.5"
+                          >
+                            <Sparkles className="w-3.5 h-3.5 text-zinc-950" />
+                            <span>{selectedItem.isVideo ? "Clean Video" : "Clean Image"}</span>
+                          </button>
+                        </div>
+
+                        <div className="text-[11px] text-zinc-400 bg-zinc-950/70 border border-zinc-850 px-3 py-2 rounded-lg flex items-center justify-between">
+                          <span className="flex items-center gap-1.5">
+                            <span className="w-1.5 h-1.5 rounded-full bg-red-400 animate-pulse" />
+                            <span>Drag or resize the red box on image</span>
+                          </span>
+                          {selectedItem.isManualBox ? (
+                            <button
+                              onClick={() => findWatermark(selectedItem.id)}
+                              className="text-amber-400 hover:text-amber-300 font-mono text-[10px] underline"
+                              title="Reset back to AI detection"
+                            >
+                              Reset to AI
+                            </button>
+                          ) : (
+                            <span className="text-emerald-400 font-mono text-[10px]">AI Auto-Box</span>
+                          )}
+                        </div>
+                      </>
                     )}
 
                     {selectedItem.status === "processing" && (
@@ -979,22 +1259,39 @@ export default function App() {
                     )}
 
                     {selectedItem.blob && (
-                      <div className="flex gap-2">
-                        <button
-                          onClick={() => saveAs(selectedItem.blob!, `clean_${selectedItem.name}`)}
-                          className="flex-1 py-2.5 rounded-lg bg-white hover:bg-zinc-200 text-zinc-950 font-semibold text-xs flex items-center justify-center gap-1.5 transition shadow-sm"
-                        >
-                          <Download className="w-3.5 h-3.5" />
-                          Download {selectedItem.isVideo ? "video" : "image"}
-                        </button>
-                        <button
-                          onClick={() => processSingleItem(selectedItem.id)}
-                          disabled={isProcessing}
-                          className="px-3 py-2.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-medium text-xs transition border border-zinc-700"
-                          title="Re-clean watermark"
-                        >
-                          Re-clean
-                        </button>
+                      <div className="flex flex-col gap-2">
+                        <div className="flex gap-2">
+                          <button
+                            onClick={() => saveAs(selectedItem.blob!, `clean_${selectedItem.name}`)}
+                            className="flex-1 py-2.5 rounded-lg bg-white hover:bg-zinc-200 text-zinc-950 font-semibold text-xs flex items-center justify-center gap-1.5 transition shadow-sm"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                            Download {selectedItem.isVideo ? "video" : "image"}
+                          </button>
+                          <button
+                            onClick={() => {
+                              setShowTargetBox(!showTargetBox);
+                              setEditorMode("adjust");
+                            }}
+                            className={`px-3 py-2.5 rounded-lg text-xs font-medium transition border flex items-center gap-1 ${
+                              showTargetBox && editorMode === "adjust"
+                                ? "bg-zinc-800 text-white border-zinc-600"
+                                : "bg-zinc-900 hover:bg-zinc-800 text-zinc-300 border-zinc-700"
+                            }`}
+                            title="Show red box to adjust location and re-clean"
+                          >
+                            <Crosshair className="w-3.5 h-3.5 text-red-400" />
+                            Adjust Box
+                          </button>
+                          <button
+                            onClick={() => processSingleItem(selectedItem.id)}
+                            disabled={isProcessing}
+                            className="px-3 py-2.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-medium text-xs transition border border-zinc-700"
+                            title="Re-clean watermark"
+                          >
+                            Re-clean
+                          </button>
+                        </div>
                       </div>
                     )}
 
