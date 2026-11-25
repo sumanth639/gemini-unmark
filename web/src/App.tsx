@@ -1231,35 +1231,55 @@ export default function App() {
                       </>
                     )}
 
-                    {/* Pixel Reveal Effect (pixelating in during processing, revealing out when done) */}
-                    {(pixelPhase === "pixelating" || (selectedItem.status === "processing" && pixelPhase !== "revealing")) && selectedItem.originalUrl && (
-                      <div className="absolute inset-0 pointer-events-none z-40 overflow-hidden rounded-sm">
-                        <PixelReveal
-                          src={selectedItem.originalUrl}
-                          direction="in"
-                          fromPixelSize={1}
-                          toPixelSize={48}
-                          durationMs={800}
-                          fit="contain"
-                        />
-                      </div>
-                    )}
-                    {pixelPhase === "revealing" && selectedItem.previewUrl && (
-                      <div className="absolute inset-0 pointer-events-none z-40 overflow-hidden rounded-sm">
-                        <PixelReveal
-                          src={selectedItem.previewUrl}
-                          direction="out"
-                          fromPixelSize={1}
-                          toPixelSize={48}
-                          durationMs={900}
-                          fit="contain"
-                          onComplete={() => {
-                            setPixelPhase("idle");
-                            setSplitPos(50);
-                            setShowTargetBox(false);
-                          }}
-                        />
-                      </div>
+                    {/* Localized Pixel Reveal Effect (confined strictly to the watermark logo target box) */}
+                    {selectedItem.width > 0 && selectedItem.height > 0 && (
+                      <>
+                        {(pixelPhase === "pixelating" || (selectedItem.status === "processing" && pixelPhase !== "revealing")) && selectedItem.originalUrl && (
+                          <div
+                            className="absolute pointer-events-none z-40 overflow-hidden rounded-[2px] shadow-sm border border-cyan-400/40"
+                            style={{
+                              left: `${(selectedItem.box.x / selectedItem.width) * 100}%`,
+                              top: `${(selectedItem.box.y / selectedItem.height) * 100}%`,
+                              width: `${(selectedItem.box.width / selectedItem.width) * 100}%`,
+                              height: `${(selectedItem.box.height / selectedItem.height) * 100}%`,
+                            }}
+                          >
+                            <PixelReveal
+                              src={selectedItem.originalUrl}
+                              crop={selectedItem.box}
+                              direction="in"
+                              fromPixelSize={1}
+                              toPixelSize={16}
+                              durationMs={600}
+                            />
+                          </div>
+                        )}
+                        {pixelPhase === "revealing" && selectedItem.previewUrl && (
+                          <div
+                            className="absolute pointer-events-none z-40 overflow-hidden rounded-[2px] shadow-sm border border-emerald-400/40"
+                            style={{
+                              left: `${(selectedItem.box.x / selectedItem.width) * 100}%`,
+                              top: `${(selectedItem.box.y / selectedItem.height) * 100}%`,
+                              width: `${(selectedItem.box.width / selectedItem.width) * 100}%`,
+                              height: `${(selectedItem.box.height / selectedItem.height) * 100}%`,
+                            }}
+                          >
+                            <PixelReveal
+                              src={selectedItem.previewUrl}
+                              crop={selectedItem.box}
+                              direction="out"
+                              fromPixelSize={1}
+                              toPixelSize={16}
+                              durationMs={700}
+                              onComplete={() => {
+                                setPixelPhase("idle");
+                                setSplitPos(50);
+                                setShowTargetBox(false);
+                              }}
+                            />
+                          </div>
+                        )}
+                      </>
                     )}
                   </div>
 
