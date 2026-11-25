@@ -1220,54 +1220,12 @@ export default function App() {
                       </>
                     )}
 
-                    {/* Clean Minimal Processing Overlay with Real Information */}
+                    {/* Simple Minimal Processing Loading Overlay */}
                     {selectedItem.status === "processing" && (
-                      <div className="absolute inset-0 bg-black/80 backdrop-blur-sm flex flex-col items-center justify-center z-40 text-white rounded-sm p-4 select-none">
-                        <div className="bg-zinc-950/90 border border-zinc-800 rounded-xl px-5 py-4 shadow-2xl flex flex-col items-center gap-3.5 min-w-[270px] max-w-sm">
-                          <div className="flex items-center gap-2.5">
-                            <Loader2 className="w-4 h-4 animate-spin text-zinc-300" />
-                            <span className="text-xs font-semibold text-zinc-100 tracking-wide">
-                              Restoring Pixels
-                            </span>
-                          </div>
-
-                          {/* Real Image & Watermark Parameters */}
-                          <div className="w-full border-t border-zinc-800/80 pt-2.5 flex flex-col gap-1.5 text-[11px] font-mono">
-                            <div className="flex items-center justify-between">
-                              <span className="text-zinc-500">Target Area</span>
-                              <span className="text-zinc-200 font-medium">
-                                {selectedItem.box.width}×{selectedItem.box.height} px
-                              </span>
-                            </div>
-                            <div className="flex items-center justify-between">
-                              <span className="text-zinc-500">Position</span>
-                              <span className="text-zinc-200">
-                                ({selectedItem.box.x}, {selectedItem.box.y})
-                              </span>
-                            </div>
-                            <div className="flex items-center justify-between">
-                              <span className="text-zinc-500">Resolution</span>
-                              <span className="text-zinc-200">
-                                {selectedItem.width}×{selectedItem.height}
-                              </span>
-                            </div>
-                            <div className="flex items-center justify-between">
-                              <span className="text-zinc-500">Mode</span>
-                              <span className={selectedItem.isManualBox ? "text-amber-400 font-medium" : "text-emerald-400 font-medium"}>
-                                {selectedItem.isManualBox ? "Manual Box" : "AI Detected"}
-                              </span>
-                            </div>
-                            <div className="flex items-center justify-between">
-                              <span className="text-zinc-500">Engine</span>
-                              <span className="text-zinc-300">
-                                {selectedItem.isVideo
-                                  ? "Video Inpainter"
-                                  : lamaServerAvailable
-                                  ? "LaMa Neural AI"
-                                  : "In-Browser Client"}
-                              </span>
-                            </div>
-                          </div>
+                      <div className="absolute inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center z-40 text-white rounded-sm select-none">
+                        <div className="bg-zinc-950/85 border border-zinc-800 px-4 py-2.5 rounded-xl flex items-center gap-2.5 shadow-xl">
+                          <Loader2 className="w-4 h-4 animate-spin text-zinc-300" />
+                          <span className="text-xs font-medium text-zinc-200">Cleaning...</span>
                         </div>
                       </div>
                     )}
