@@ -88,20 +88,30 @@ class WatermarkDetector:
         sm_path = TEMPLATES_DIR / "sparkle_small.png"
 
         if lg_path.exists():
-            tmpl_lg = cv2.imread(str(lg_path), cv2.IMREAD_GRAYSCALE)
-            self.t_lg_edges = cv2.Canny(tmpl_lg, 30, 100)
+            tmpl_lg = cv2.imread(str(lg_path), cv2.IMREAD_UNCHANGED)
+            if tmpl_lg is not None and len(tmpl_lg.shape) == 3 and tmpl_lg.shape[2] == 4:
+                alpha = tmpl_lg[:, :, 3]
+                self.t_lg_edges = cv2.Canny(alpha, 30, 100)
+            else:
+                tmpl_gray = cv2.imread(str(lg_path), cv2.IMREAD_GRAYSCALE)
+                self.t_lg_edges = cv2.Canny(tmpl_gray, 30, 100)
             self.lg_base_size = tmpl_lg.shape[0]
         else:
-            self.t_lg_edges = cv2.Canny(render_star_polygon(96), 30, 100)
-            self.lg_base_size = 96
+            self.t_lg_edges = cv2.Canny(render_star_polygon(55), 30, 100)
+            self.lg_base_size = 55
 
         if sm_path.exists():
-            tmpl_sm = cv2.imread(str(sm_path), cv2.IMREAD_GRAYSCALE)
-            self.t_sm_edges = cv2.Canny(tmpl_sm, 30, 100)
+            tmpl_sm = cv2.imread(str(sm_path), cv2.IMREAD_UNCHANGED)
+            if tmpl_sm is not None and len(tmpl_sm.shape) == 3 and tmpl_sm.shape[2] == 4:
+                alpha = tmpl_sm[:, :, 3]
+                self.t_sm_edges = cv2.Canny(alpha, 30, 100)
+            else:
+                tmpl_gray = cv2.imread(str(sm_path), cv2.IMREAD_GRAYSCALE)
+                self.t_sm_edges = cv2.Canny(tmpl_gray, 30, 100)
             self.sm_base_size = tmpl_sm.shape[0]
         else:
-            self.t_sm_edges = cv2.Canny(render_star_polygon(48), 30, 100)
-            self.sm_base_size = 48
+            self.t_sm_edges = cv2.Canny(render_star_polygon(30), 30, 100)
+            self.sm_base_size = 30
 
     def estimate_star_polarity_and_alpha(
         self,
@@ -209,7 +219,7 @@ class WatermarkDetector:
             best_lg: Optional[DetectedStar] = None
             for sf in scale_factors:
                 s = base_scale * sf
-                sz = int(round(self.lg_base_size * s * 0.5))
+                sz = int(round(self.lg_base_size * s))
                 if sz < 16 or sz >= min(search_w, search_h):
                     continue
                 t = cv2.resize(self.t_lg_edges, (sz, sz))
@@ -233,7 +243,7 @@ class WatermarkDetector:
             best_sm: Optional[DetectedStar] = None
             for sf in scale_factors:
                 s = base_scale * sf
-                sz = int(round(self.sm_base_size * s * 0.5))
+                sz = int(round(self.sm_base_size * s))
                 if sz < 12 or sz >= min(search_w, search_h):
                     continue
                 t = cv2.resize(self.t_sm_edges, (sz, sz))
