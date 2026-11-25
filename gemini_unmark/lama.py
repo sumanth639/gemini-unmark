@@ -19,11 +19,18 @@ DEFAULT_MODEL_PATH = Path(__file__).resolve().parent.parent / "models" / "lama.o
 # x: 1238, y: 630, width: 112, height: 114 -> (1238, 630, 1350, 744)
 DEFAULT_BOX = (1238, 630, 1350, 744)
 
+# Exact watermark coordinates for 2752x1536 Gemini images (2x scale of 1376x768):
+# Primary star at (2558, 1344) size 112px, Secondary at (2636, 1424) size 60px
+# Bounding box: (2476, 1260, 2700, 1488) = 224x228px
+DEFAULT_BOX_2752 = (2476, 1260, 2700, 1488)
+
 
 def get_scaled_watermark_box(width: int, height: int) -> Tuple[int, int, int, int]:
-    """Calculate corner watermark bounding box. Exactly hardcoded for 1376x768."""
+    """Calculate corner watermark bounding box. Exactly hardcoded for 1376x768 and 2752x1536."""
     if width == 1376 and height == 768:
         return DEFAULT_BOX
+    if width == 2752 and height == 1536:
+        return DEFAULT_BOX_2752
     scale = max(0.4, min(width, height) / 768.0)
     bx0 = int(round(width - 148 * scale))
     by0 = int(round(height - 148 * scale))
@@ -54,6 +61,19 @@ def create_universal_sparkle_mask(
         k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * effective_grow + 1, 2 * effective_grow + 1))
         mask = cv2.dilate(mask, k, iterations=1)
         return mask, DEFAULT_BOX
+
+    # 2. Exact hardcoded preset for Google Gemini 2752x1536 (2x resolution)
+    if w == 2752 and h == 1536 and (box is None or box == DEFAULT_BOX_2752 or abs(box[0] - 2476) < 60):
+        poly_lg = render_star_polygon(112)  # 56 * 2
+        poly_sm = render_star_polygon(60)   # 30 * 2
+        # Primary star center: (2558, 1344), half-size 56
+        mask[1344-56:1344+56, 2558-56:2558+56] = poly_lg
+        # Secondary star center: (2636, 1424), half-size 30
+        mask[1424-30:1424+30, 2636-30:2636+30] = poly_sm
+        effective_grow = max(6, grow * 2)
+        k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * effective_grow + 1, 2 * effective_grow + 1))
+        mask = cv2.dilate(mask, k, iterations=1)
+        return mask, DEFAULT_BOX_2752
 
     scale = max(0.4, min(w, h) / 768.0)
 

@@ -200,6 +200,20 @@ export default function App() {
             ],
             bounding_box: { x: 1238, y: 630, width: 112, height: 114 },
           };
+        } else if (dims.width === 2752 && dims.height === 1536) {
+          // Exact hardcoded preset for Google Gemini 2752x1536 (2x resolution)
+          autoBox = { x: 2476, y: 1260, width: 224, height: 228, grow: 8, strength: 5, tone: 0 };
+          detResult = {
+            detected: true,
+            variant: "dual_sparkle",
+            corner: "bottom-right",
+            confidence: 1.0,
+            stars: [
+              { x: 2558, y: 1344, size: 112, score: 1.0, kind: "large" },
+              { x: 2636, y: 1424, size: 60, score: 1.0, kind: "small" },
+            ],
+            bounding_box: { x: 2476, y: 1260, width: 224, height: 228 },
+          };
         } else if (!isVideo) {
           try {
             const det = await detectWatermarkApi(file);

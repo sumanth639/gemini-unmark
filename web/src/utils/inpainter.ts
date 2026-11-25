@@ -56,6 +56,19 @@ export function getScaledWatermark(imgWidth: number, imgHeight: number): Waterma
     };
   }
 
+  // Exact hardcoded preset for Google Gemini 2752x1536 images (2x resolution)
+  if (imgWidth === 2752 && imgHeight === 1536) {
+    return {
+      x: 2476,
+      y: 1260,
+      width: 224,
+      height: 228,
+      grow: 8,
+      strength: DEFAULT_PRESET.strength,
+      tone: 0,
+    };
+  }
+
   const scale = Math.max(0.4, Math.min(imgWidth, imgHeight) / 768.0);
 
   const x0 = Math.max(0, Math.round(imgWidth - 148 * scale));
