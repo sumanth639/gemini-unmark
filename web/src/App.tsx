@@ -186,42 +186,29 @@ export default function App() {
         let autoBox = getScaledWatermark(dims.width, dims.height);
         let detResult: DetectionApiResponse | null = null;
 
-        // Exact hardcoded preset for standard Google Gemini 1376x768 resolution
-        if (dims.width === 1376 && dims.height === 768) {
-          autoBox = { x: 1238, y: 630, width: 112, height: 114, grow: 4, strength: 5, tone: 0 };
-          detResult = {
-            detected: true,
-            variant: "dual_sparkle",
-            corner: "bottom-right",
-            confidence: 1.0,
-            stars: [
-              { x: 1279, y: 672, size: 56, score: 1.0, kind: "large" },
-              { x: 1318, y: 712, size: 30, score: 1.0, kind: "small" },
-            ],
-            bounding_box: { x: 1238, y: 630, width: 112, height: 114 },
-          };
-        } else if (dims.width === 2752 && dims.height === 1536) {
-          // Exact hardcoded preset for Google Gemini 2752x1536 (2x resolution)
-          autoBox = { x: 2476, y: 1260, width: 224, height: 228, grow: 8, strength: 5, tone: 0 };
-          detResult = {
-            detected: true,
-            variant: "dual_sparkle",
-            corner: "bottom-right",
-            confidence: 1.0,
-            stars: [
-              { x: 2558, y: 1344, size: 112, score: 1.0, kind: "large" },
-              { x: 2636, y: 1424, size: 60, score: 1.0, kind: "small" },
-            ],
-            bounding_box: { x: 2476, y: 1260, width: 224, height: 228 },
-          };
-        } else if (!isVideo) {
+        // For all resolutions: get a scaled hint box, then ask the backend to detect.
+        // No hardcoded resolution-specific results with fake confidence=1.0.
+        if (!isVideo) {
           try {
             const det = await detectWatermarkApi(file);
             if (det) {
               detResult = det;
+              // Update autoBox from real detection
+              if (det.detected && det.bounding_box) {
+                autoBox = {
+                  x:        det.bounding_box.x,
+                  y:        det.bounding_box.y,
+                  width:    det.bounding_box.width,
+                  height:   det.bounding_box.height,
+                  grow:     autoBox.grow,
+                  strength: autoBox.strength,
+                  tone:     autoBox.tone,
+                };
+              }
             }
           } catch {
-            // Fallback to autoBox
+            // Server unavailable — keep scaled hint box, detection will be
+            // done server-side when the image is submitted for inpainting.
           }
         }
 

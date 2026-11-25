@@ -1,9 +1,8 @@
 /**
  * Hybrid Watermark Inpainter:
  * 1. Prioritizes local high-fidelity LaMa ONNX Neural Inpainter (via local API on port 8000)
- *    for 100% indistinguishable, zero-blur deep neural texture synthesis.
- * 2. Provides advanced inward-marching boundary diffusion as an in-browser fallback
- *    that never leaks the white watermark into the reconstruction.
+ *    using unified detect→restore pipeline (single detection pass, no hardcoded coordinates).
+ * 2. Provides advanced inward-marching boundary diffusion as an in-browser fallback.
  */
 
 export interface WatermarkConfig {
@@ -16,16 +15,19 @@ export interface WatermarkConfig {
   tone?: number; // Tone adjustment: -50 (darken) to +50 (lighten), 0 = neutral
 }
 
+// Reference dimensions from the verified 48×48 sparkle extracted from a 1408×768 image.
+// Used only for display in the settings panel; actual coordinates come from /api/detect.
 export const DEFAULT_PRESET = {
-  refWidth: 1376,
+  refWidth:  1408,
   refHeight: 768,
-  x: 1238,
-  y: 630,
-  width: 112,
-  height: 114,
-  grow: 3,
+  refSparkleSize: 48,
+  x:      1264,
+  y:      624,
+  width:  48,
+  height: 48,
+  grow:   3,
   strength: 5,
-  tone: 0,
+  tone:   0,
 };
 
 export interface InpaintResult {
@@ -39,51 +41,35 @@ export interface InpaintResult {
 }
 
 /**
- * Scale watermark coordinates for ANY image resolution (16:9, 9:16, 1:1, 4:3, 2K, 4K)
- * covering the full Google Gemini dual-sparkle logo.
+ * Estimate watermark bounding box from image dimensions using a resolution-
+ * independent scale formula derived from the verified 48×48 reference at 1408×768.
+ *
+ * Actual coordinates come from the backend /api/detect response whenever
+ * the server is available; this is used only as a visual hint before detection.
  */
 export function getScaledWatermark(imgWidth: number, imgHeight: number): WatermarkConfig {
-  // Exact hardcoded preset for standard Google Gemini 1376x768 images
-  if (imgWidth === 1376 && imgHeight === 768) {
-    return {
-      x: 1238,
-      y: 630,
-      width: 112,
-      height: 114,
-      grow: 4,
-      strength: DEFAULT_PRESET.strength,
-      tone: 0,
-    };
-  }
+  // Reference: 1408×768 image, sparkle at x:1264-1311, y:624-671 (48×48 px)
+  // Primary star box spans ~114px wide at 768-short-side resolution.
+  const refShort = 768;
+  const scale    = Math.max(0.4, Math.min(imgWidth, imgHeight) / refShort);
 
-  // Exact hardcoded preset for Google Gemini 2752x1536 images (2x resolution)
-  if (imgWidth === 2752 && imgHeight === 1536) {
-    return {
-      x: 2476,
-      y: 1260,
-      width: 224,
-      height: 228,
-      grow: 8,
-      strength: DEFAULT_PRESET.strength,
-      tone: 0,
-    };
-  }
+  // Offset from bottom-right corner (derived from reference image measurements)
+  const marginRight  = Math.round(96 * scale);
+  const marginBottom = Math.round(96 * scale);
+  const boxW         = Math.round(114 * scale);
+  const boxH         = Math.round(114 * scale);
 
-  const scale = Math.max(0.4, Math.min(imgWidth, imgHeight) / 768.0);
-
-  const x0 = Math.max(0, Math.round(imgWidth - 148 * scale));
-  const y0 = Math.max(0, Math.round(imgHeight - 148 * scale));
-  const x1 = Math.min(imgWidth, Math.round(imgWidth - 14 * scale));
-  const y1 = Math.min(imgHeight, Math.round(imgHeight - 14 * scale));
+  const x0 = Math.max(0, imgWidth  - marginRight  - boxW);
+  const y0 = Math.max(0, imgHeight - marginBottom - boxH);
 
   return {
-    x: x0,
-    y: y0,
-    width: x1 - x0,
-    height: y1 - y0,
-    grow: Math.max(4, Math.round(4 * scale)),
+    x:        x0,
+    y:        y0,
+    width:    Math.min(boxW,  imgWidth  - x0),
+    height:   Math.min(boxH,  imgHeight - y0),
+    grow:     Math.max(3, Math.round(3 * scale)),
     strength: DEFAULT_PRESET.strength,
-    tone: 0,
+    tone:     0,
   };
 }
 
