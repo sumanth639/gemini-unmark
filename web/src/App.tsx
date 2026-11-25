@@ -1087,8 +1087,10 @@ export default function App() {
                                 </span>
                                 {selectedItem.isManualBox ? (
                                   <span className="text-amber-400 font-semibold text-[7.5px]">CUSTOM</span>
-                                ) : (
+                                ) : selectedItem.detection?.detected ? (
                                   <span className="text-emerald-400 font-semibold text-[7.5px]">AI</span>
+                                ) : (
+                                  <span className="text-zinc-400 font-semibold text-[7.5px]">BOX</span>
                                 )}
                               </div>
 
@@ -1203,9 +1205,9 @@ export default function App() {
                     <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-zinc-950/40 border border-zinc-850 text-[11px] text-zinc-400 font-mono">
                       <span className="flex items-center gap-1.5">
                         <Sparkles className="w-3.5 h-3.5 text-zinc-500" />
-                        {selectedItem.isVideo ? "Video Watermark Tracker" : "Adaptive Corner Box"}
+                        {selectedItem.isVideo ? "Video Watermark Tracker" : "No Watermark Detected"}
                       </span>
-                      <span className="text-zinc-500">Auto-Scaled</span>
+                      <span className="text-zinc-500">Corner Box</span>
                     </div>
                   )}
 
@@ -1256,8 +1258,10 @@ export default function App() {
                             >
                               Reset to AI
                             </button>
-                          ) : (
+                          ) : selectedItem.detection?.detected ? (
                             <span className="text-emerald-400 font-mono text-[10px]">AI Auto-Box</span>
+                          ) : (
+                            <span className="text-zinc-500 font-mono text-[10px]">Manual Corner</span>
                           )}
                         </div>
                       </>

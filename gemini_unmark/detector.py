@@ -319,30 +319,43 @@ class WatermarkDetector:
                     )
 
             # ── Classify variant ──────────────────────────────────────────────
+            def _is_reliable_star(s: Optional[DetectedStar]) -> bool:
+                if s is None:
+                    return False
+                if s.polarity == "dark":
+                    # Dark textures (cobblestone, shadows) must have high confidence
+                    return s.score >= 0.55 and s.estimated_alpha >= 0.15
+                # Light stars (real sparkle watermark)
+                return s.score >= 0.35 and s.estimated_alpha >= 0.08
+
+            lg_ok = _is_reliable_star(best_lg)
+            sm_ok = _is_reliable_star(best_sm)
+
             detected_stars: List[DetectedStar] = []
             variant = "none"
 
-            if best_lg and best_sm:
+            if lg_ok and sm_ok and best_lg is not None and best_sm is not None:
                 dx   = best_sm.x - best_lg.x
                 dy   = best_sm.y - best_lg.y
                 dist = float(np.hypot(dx, dy))
-                min_d = best_lg.size * 0.4
-                max_d = best_lg.size * 1.8
-                is_pair = min_d <= dist <= max_d and dx >= -best_lg.size * 0.3 and dy >= -best_lg.size * 0.3
+                min_d = best_lg.size * 0.35
+                max_d = best_lg.size * 2.0
+                is_pair = (
+                    min_d <= dist <= max_d
+                    and dx >= -best_lg.size * 0.35
+                    and dy >= -best_lg.size * 0.35
+                )
 
                 if is_pair:
                     detected_stars = [best_lg, best_sm]
                     variant = "dual_sparkle"
-                elif best_lg.score >= best_sm.score:
+                else:
                     detected_stars = [best_lg]
                     variant = "single_large"
-                else:
-                    detected_stars = [best_sm]
-                    variant = "single_small"
-            elif best_lg:
+            elif lg_ok and best_lg is not None:
                 detected_stars = [best_lg]
                 variant = "single_large"
-            elif best_sm:
+            elif sm_ok and best_sm is not None:
                 detected_stars = [best_sm]
                 variant = "single_small"
 
@@ -398,13 +411,14 @@ class WatermarkDetector:
         # the high-confidence restoration path.
         scale  = base_scale
         sz_fb  = int(round(self._ref_size * scale))
-        px     = int(round(w - sz_fb * 2.1))
-        py     = int(round(h - sz_fb * 2.1))
-        fb_box = (max(0, px), max(0, py), min(w, px + int(sz_fb * 2.4)), min(h, py + int(sz_fb * 2.4)))
+        pad    = int(round(35 * scale))
+        px     = max(0, w - sz_fb - pad)
+        py     = max(0, h - sz_fb - pad)
+        fb_box = (px, py, min(w, px + sz_fb), min(h, py + sz_fb))
 
         fb_star = DetectedStar(
-            x=int(round(w - sz_fb * 1.4)),
-            y=int(round(h - sz_fb * 1.4)),
+            x=px + sz_fb // 2,
+            y=py + sz_fb // 2,
             size=sz_fb,
             score=0.0, kind="large", polarity="light",
             estimated_alpha=0.30,
