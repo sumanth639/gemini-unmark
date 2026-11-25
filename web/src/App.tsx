@@ -69,9 +69,30 @@ export default function App() {
   const [lamaServerAvailable, setLamaServerAvailable] = useState<boolean>(true);
   const [engineMode, setEngineMode] = useState<"auto" | "lama" | "client">("auto");
   const [customApiUrl, setCustomApiUrl] = useState<string>(() => getApiBaseUrl());
+  const [isUploading, setIsUploading] = useState(false);
+  const [uploadProgressText, setUploadProgressText] = useState("Opening image...");
+  const [isDragging, setIsDragging] = useState(false);
+  const dragCounter = useRef(0);
+
+  const processingSteps = [
+    "✨ Isolating Gemini alpha transparency...",
+    "📐 Inverting optical watermark equations...",
+    "🧠 Neural inpainting background texture...",
+    "💎 Polishing pixel perfection...",
+  ];
+  const [procStepIdx, setProcStepIdx] = useState(0);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const imageFrameRef = useRef<HTMLDivElement>(null);
+
+  // Cycle fun processing text during cleaning
+  useEffect(() => {
+    if (!isProcessing && !items.some((it) => it.status === "processing")) return;
+    const timer = setInterval(() => {
+      setProcStepIdx((prev) => (prev + 1) % processingSteps.length);
+    }, 1100);
+    return () => clearInterval(timer);
+  }, [isProcessing, items]);
 
   // Poll local LaMa AI server health
   useEffect(() => {
@@ -161,90 +182,128 @@ export default function App() {
       );
       if (!validFiles.length) return;
 
-      const newItems: ProcessedItem[] = [];
+      setIsUploading(true);
+      setUploadProgressText(`Opening ${validFiles.length} file${validFiles.length > 1 ? "s" : ""}...`);
 
-      for (const file of validFiles) {
-        const isVideo = /\.(mp4|mov|webm)$/i.test(file.name) || file.type.startsWith("video/");
-        let dims = { width: 1376, height: 768 };
+      try {
+        const newItems: ProcessedItem[] = [];
+        let count = 0;
 
-        if (isVideo) {
-          dims = await new Promise<{ width: number; height: number }>((resolve) => {
-            const video = document.createElement("video");
-            video.preload = "metadata";
-            const url = URL.createObjectURL(file);
-            video.onloadedmetadata = () => {
-              URL.revokeObjectURL(url);
-              resolve({ width: video.videoWidth || 1280, height: video.videoHeight || 720 });
-            };
-            video.onerror = () => {
-              URL.revokeObjectURL(url);
-              resolve({ width: 1280, height: 720 });
-            };
-            video.src = url;
-          });
-        } else {
-          dims = await getImageDimensions(file);
-        }
+        for (const file of validFiles) {
+          count++;
+          setUploadProgressText(
+            validFiles.length > 1
+              ? `Analyzing ${file.name} (${count}/${validFiles.length})...`
+              : `Analyzing ${file.name}...`
+          );
 
-        let autoBox = getScaledWatermark(dims.width, dims.height);
-        let detResult: DetectionApiResponse | null = null;
+          const isVideo = /\.(mp4|mov|webm)$/i.test(file.name) || file.type.startsWith("video/");
+          let dims = { width: 1376, height: 768 };
 
-        // For all resolutions: get a scaled hint box, then ask the backend to detect.
-        // No hardcoded resolution-specific results with fake confidence=1.0.
-        if (!isVideo) {
-          try {
-            const det = await detectWatermarkApi(file);
-            if (det) {
-              detResult = det;
-              // Update autoBox from real detection
-              if (det.detected && det.bounding_box) {
-                autoBox = {
-                  x:        det.bounding_box.x,
-                  y:        det.bounding_box.y,
-                  width:    det.bounding_box.width,
-                  height:   det.bounding_box.height,
-                  grow:     autoBox.grow,
-                  strength: autoBox.strength,
-                  tone:     autoBox.tone,
-                };
-              }
-            }
-          } catch {
-            // Server unavailable — keep scaled hint box, detection will be
-            // done server-side when the image is submitted for inpainting.
+          if (isVideo) {
+            dims = await new Promise<{ width: number; height: number }>((resolve) => {
+              const video = document.createElement("video");
+              video.preload = "metadata";
+              const url = URL.createObjectURL(file);
+              video.onloadedmetadata = () => {
+                URL.revokeObjectURL(url);
+                resolve({ width: video.videoWidth || 1280, height: video.videoHeight || 720 });
+              };
+              video.onerror = () => {
+                URL.revokeObjectURL(url);
+                resolve({ width: 1280, height: 720 });
+              };
+              video.src = url;
+            });
+          } else {
+            dims = await getImageDimensions(file);
           }
+
+          let autoBox = getScaledWatermark(dims.width, dims.height);
+          let detResult: DetectionApiResponse | null = null;
+
+          if (!isVideo) {
+            try {
+              const det = await detectWatermarkApi(file);
+              if (det) {
+                detResult = det;
+                if (det.detected && det.bounding_box) {
+                  autoBox = {
+                    x:        det.bounding_box.x,
+                    y:        det.bounding_box.y,
+                    width:    det.bounding_box.width,
+                    height:   det.bounding_box.height,
+                    grow:     autoBox.grow,
+                    strength: autoBox.strength,
+                    tone:     autoBox.tone,
+                  };
+                }
+              }
+            } catch {
+              // Server unavailable
+            }
+          }
+
+          newItems.push({
+            id: `${file.name}-${file.lastModified}-${Math.random().toString(36).slice(2, 7)}`,
+            file,
+            name: file.name,
+            size: file.size,
+            width: dims.width,
+            height: dims.height,
+            status: "pending",
+            isVideo,
+            box: autoBox,
+            detection: detResult,
+            isManualBox: false,
+            isDetecting: false,
+            originalUrl: URL.createObjectURL(file),
+          });
         }
 
-        newItems.push({
-          id: `${file.name}-${file.lastModified}-${Math.random().toString(36).slice(2, 7)}`,
-          file,
-          name: file.name,
-          size: file.size,
-          width: dims.width,
-          height: dims.height,
-          status: "pending",
-          isVideo,
-          box: autoBox,
-          detection: detResult,
-          isManualBox: false,
-          isDetecting: false,
-          originalUrl: URL.createObjectURL(file),
-        });
-      }
-
-      setItems((prev) => [...prev, ...newItems]);
-      if (!selectedId && newItems.length > 0) {
-        setSelectedId(newItems[0].id);
+        setItems((prev) => [...prev, ...newItems]);
+        if (!selectedId && newItems.length > 0) {
+          setSelectedId(newItems[0].id);
+        }
+      } finally {
+        setIsUploading(false);
       }
     },
     [selectedId]
   );
 
-  // Drag and drop handlers
+  // Global Drag and drop handlers with silver highlight
+  const handleDragEnter = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    dragCounter.current += 1;
+    if (e.dataTransfer.items && e.dataTransfer.items.length > 0) {
+      setIsDragging(true);
+    }
+  }, []);
+
+  const handleDragLeave = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    dragCounter.current -= 1;
+    if (dragCounter.current <= 0) {
+      setIsDragging(false);
+      dragCounter.current = 0;
+    }
+  }, []);
+
+  const handleDragOver = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+  }, []);
+
   const onDrop = useCallback(
     (e: React.DragEvent) => {
       e.preventDefault();
-      if (e.dataTransfer.files) {
+      e.stopPropagation();
+      setIsDragging(false);
+      dragCounter.current = 0;
+      if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
         handleFiles(e.dataTransfer.files);
       }
     },
@@ -255,6 +314,9 @@ export default function App() {
   const processSingleItem = async (itemId: string, customBox?: WatermarkConfig) => {
     const item = items.find((it) => it.id === itemId);
     if (!item) return;
+
+    // Auto reset 3.5x zoom back to full size so user can see before/after comparison
+    setZoomCorner(false);
 
     setItems((prev) =>
       prev.map((it) => (it.id === itemId ? { ...it, status: "processing" } : it))
@@ -326,6 +388,7 @@ export default function App() {
   // Process all pending items
   const processAll = async () => {
     if (isProcessing) return;
+    setZoomCorner(false);
     setIsProcessing(true);
 
     const pending = items.filter((it) => it.status === "pending" || it.status === "error");
@@ -668,7 +731,44 @@ export default function App() {
   const progressPercent = items.length > 0 ? Math.round((totalDone / items.length) * 100) : 0;
 
   return (
-    <div className="min-h-screen bg-[#09090b] text-zinc-100 flex flex-col font-sans">
+    <div
+      onDragEnter={handleDragEnter}
+      onDragLeave={handleDragLeave}
+      onDragOver={handleDragOver}
+      onDrop={onDrop}
+      className="min-h-screen bg-[#09090b] text-zinc-100 flex flex-col font-sans relative overflow-x-hidden"
+    >
+      {/* Full-window Silver Frosted Drag & Drop Overlay */}
+      {isDragging && (
+        <div className="fixed inset-0 z-50 pointer-events-none bg-gradient-to-br from-white/25 via-zinc-100/15 to-slate-200/25 backdrop-blur-md border-4 border-dashed border-white/70 flex flex-col items-center justify-center gap-4 text-white shadow-2xl animate-silver-pulse">
+          <div className="w-20 h-20 rounded-3xl bg-white/20 border border-white/40 shadow-inner flex items-center justify-center text-white backdrop-blur-lg">
+            <Upload className="w-10 h-10 animate-bounce" />
+          </div>
+          <div className="text-center space-y-1">
+            <h3 className="text-2xl font-bold tracking-tight text-white drop-shadow-md">
+              Drop images or videos to load
+            </h3>
+            <p className="text-sm font-medium text-white/80">
+              Automatic Gemini watermark detection and optical restoration
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Sleek Uploading / Initializing Loading Screen */}
+      {isUploading && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex flex-col items-center justify-center gap-4 text-white animate-in fade-in duration-200">
+          <div className="relative flex items-center justify-center">
+            <div className="w-16 h-16 rounded-2xl border-2 border-indigo-500/30 border-t-indigo-400 animate-spin" />
+            <Sparkles className="w-6 h-6 text-indigo-400 absolute animate-pulse" />
+          </div>
+          <div className="text-center space-y-1.5">
+            <h4 className="text-base font-semibold text-zinc-100">{uploadProgressText}</h4>
+            <p className="text-xs text-zinc-400 font-mono">Scanning optical watermark signatures...</p>
+          </div>
+        </div>
+      )}
+
       {/* Top Header */}
       <header className="border-b border-zinc-800/80 bg-zinc-950/80 backdrop-blur sticky top-0 z-30 px-6 py-3.5 flex items-center justify-between">
         <div className="flex items-center gap-3">
@@ -726,7 +826,12 @@ export default function App() {
           multiple
           accept="image/*,video/mp4,video/quicktime,video/webm"
           className="hidden"
-          onChange={(e) => e.target.files && handleFiles(e.target.files)}
+          onChange={(e) => {
+            if (e.target.files && e.target.files.length > 0) {
+              handleFiles(e.target.files);
+            }
+            e.target.value = "";
+          }}
         />
 
         {/* Global Export Settings Drawer */}
@@ -861,8 +966,13 @@ export default function App() {
           <div
             onDragOver={(e) => e.preventDefault()}
             onDrop={onDrop}
-            onClick={() => fileInputRef.current?.click()}
-            className="border border-dashed border-zinc-800 hover:border-zinc-600 rounded-2xl p-12 text-center bg-zinc-900/30 hover:bg-zinc-900/60 cursor-pointer transition flex flex-col items-center justify-center gap-3 my-auto min-h-[360px]"
+            onClick={() => {
+              if (fileInputRef.current) {
+                fileInputRef.current.value = "";
+                fileInputRef.current.click();
+              }
+            }}
+            className="border-2 border-dashed border-zinc-800 hover:border-zinc-500 rounded-2xl p-12 text-center bg-zinc-900/30 hover:bg-zinc-900/60 hover:shadow-[0_0_30px_rgba(255,255,255,0.06)] cursor-pointer transition flex flex-col items-center justify-center gap-3 my-auto min-h-[360px]"
           >
             <div className="w-12 h-12 rounded-xl bg-zinc-900 border border-zinc-800 flex items-center justify-center text-zinc-400">
               <Upload className="w-5 h-5" />
@@ -875,17 +985,12 @@ export default function App() {
                 Batch processing supported · Images & Videos (1K, 2K, 4K, MP4, WebM)
               </p>
             </div>
-            <button className="mt-2 px-4 py-2 rounded-lg bg-white hover:bg-zinc-200 text-zinc-950 font-medium text-xs transition">
+            <button
+              type="button"
+              className="mt-2 px-4 py-2 rounded-lg bg-white hover:bg-zinc-200 text-zinc-950 font-medium text-xs transition shadow-sm"
+            >
               Select files
             </button>
-            <input
-              ref={fileInputRef}
-              type="file"
-              multiple
-              accept="image/*,video/mp4,video/quicktime,video/webm"
-              className="hidden"
-              onChange={(e) => e.target.files && handleFiles(e.target.files)}
-            />
           </div>
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
@@ -1138,11 +1243,58 @@ export default function App() {
                       </>
                     )}
 
-                    {/* Loading Overlay */}
+                    {/* High-Tech Futuristic Processing Experience */}
                     {selectedItem.status === "processing" && (
-                      <div className="absolute inset-0 bg-black/70 backdrop-blur-xs flex flex-col items-center justify-center gap-2 z-40 text-white rounded-sm">
-                        <Loader2 className="w-6 h-6 animate-spin text-zinc-300" />
-                        <span className="text-xs font-medium text-zinc-300">Cleaning watermark...</span>
+                      <div className="absolute inset-0 bg-black/65 backdrop-blur-xs flex flex-col items-center justify-center gap-4 z-40 text-white rounded-sm p-6 select-none overflow-hidden">
+                        {/* Sweeping Laser Scanner Bar */}
+                        <div className="absolute left-0 right-0 h-1 bg-gradient-to-r from-transparent via-cyan-400 to-transparent shadow-[0_0_18px_rgba(34,211,238,0.95)] animate-laser pointer-events-none z-30" />
+
+                        {/* Targeted Holographic Reticle over Watermark Area */}
+                        {selectedItem.box && (
+                          <div
+                            className="absolute border border-cyan-400/90 bg-cyan-500/15 backdrop-blur-2xs shadow-[0_0_25px_rgba(34,211,238,0.5)] pointer-events-none z-35 animate-pulse"
+                            style={{
+                              left: `${(selectedItem.box.x / selectedItem.width) * 100}%`,
+                              top: `${(selectedItem.box.y / selectedItem.height) * 100}%`,
+                              width: `${(selectedItem.box.width / selectedItem.width) * 100}%`,
+                              height: `${(selectedItem.box.height / selectedItem.height) * 100}%`,
+                            }}
+                          >
+                            <div className="absolute -top-1.5 -left-1.5 w-3 h-3 border-t-2 border-l-2 border-cyan-300" />
+                            <div className="absolute -top-1.5 -right-1.5 w-3 h-3 border-t-2 border-r-2 border-cyan-300" />
+                            <div className="absolute -bottom-1.5 -left-1.5 w-3 h-3 border-b-2 border-l-2 border-cyan-300" />
+                            <div className="absolute -bottom-1.5 -right-1.5 w-3 h-3 border-b-2 border-r-2 border-cyan-300" />
+                            <div className="absolute inset-0 flex items-center justify-center">
+                              <Sparkles className="w-4 h-4 text-cyan-300 animate-spin" />
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Central HUD Card */}
+                        <div className="relative flex flex-col items-center gap-3.5 bg-zinc-950/85 border border-zinc-800/90 rounded-2xl p-5 shadow-2xl backdrop-blur-md max-w-xs w-full text-center">
+                          <div className="relative flex items-center justify-center">
+                            <div className="w-14 h-14 rounded-full border border-cyan-500/30 animate-ping absolute" />
+                            <div className="w-12 h-12 rounded-full border-2 border-dashed border-cyan-400/60 animate-radar" />
+                            <div className="w-9 h-9 rounded-xl bg-zinc-900 border border-cyan-400/50 flex items-center justify-center shadow-[0_0_15px_rgba(34,211,238,0.5)]">
+                              <Sparkles className="w-4 h-4 text-cyan-300 animate-pulse" />
+                            </div>
+                          </div>
+
+                          <div className="flex flex-col items-center gap-1">
+                            <span className="text-xs font-semibold tracking-wider uppercase text-zinc-100 flex items-center gap-1.5">
+                              <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 shadow-[0_0_8px_rgba(34,211,238,1)] animate-ping" />
+                              Optical Neural Restorer
+                            </span>
+                            <p className="text-[11px] text-cyan-300/90 font-mono transition-all duration-300 min-h-[1.25rem]">
+                              {processingSteps[procStepIdx]}
+                            </p>
+                          </div>
+
+                          {/* Shimmering Progress Indicator */}
+                          <div className="w-full h-1 bg-zinc-800 rounded-full overflow-hidden border border-zinc-700/60 relative">
+                            <div className="absolute inset-0 w-1/2 bg-gradient-to-r from-transparent via-cyan-400 to-transparent animate-shimmer" />
+                          </div>
+                        </div>
                       </div>
                     )}
                   </div>
@@ -1620,7 +1772,12 @@ export default function App() {
 
                   <div className="flex items-center gap-2">
                     <button
-                      onClick={() => fileInputRef.current?.click()}
+                      onClick={() => {
+                        if (fileInputRef.current) {
+                          fileInputRef.current.value = "";
+                          fileInputRef.current.click();
+                        }
+                      }}
                       className="px-2.5 py-1 rounded-md bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium flex items-center gap-1 transition"
                     >
                       <Upload className="w-3 h-3" />
