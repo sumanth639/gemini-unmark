@@ -3,15 +3,15 @@ import React, { useEffect, useRef, useCallback } from "react";
 interface PixelRevealProps {
   /** URL of the image to draw on the canvas */
   src: string;
-  /** Starting pixel block size (high = very pixelated) */
+  /** Starting pixel block size */
   fromPixelSize?: number;
-  /** Final pixel block size (1 = sharp) */
+  /** Peak pixel block size */
   toPixelSize?: number;
-  /** Duration of the animation in milliseconds */
+  /** Duration of transition in milliseconds */
   durationMs?: number;
-  /** Direction: 'in' = clear→pixelated (processing), 'out' = pixelated→clear (reveal) */
+  /** Direction: 'in' = pixelate and keep breathing/moving dynamically while waiting; 'out' = smoothly reveal to crystal clarity */
   direction?: "in" | "out";
-  /** Called when the animation completes */
+  /** Called when the animation completes (direction='out') */
   onComplete?: () => void;
   className?: string;
   style?: React.CSSProperties;
@@ -22,24 +22,29 @@ function clamp(v: number, min: number, max: number) {
   return Math.max(min, Math.min(max, v));
 }
 
-function easeInOut(t: number) {
-  return t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t;
+function easeInOutCubic(t: number) {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 }
 
-function drawPixelated(
+function drawPixelatedWithDynamics(
   canvas: HTMLCanvasElement,
   img: HTMLImageElement,
-  pixelSize: number,
-  fit: "cover" | "contain"
+  pixelSizeX: number,
+  pixelSizeY: number,
+  offsetX: number,
+  offsetY: number,
+  fit: "cover" | "contain",
+  shimmer: number = 0
 ) {
   const ctx = canvas.getContext("2d");
   if (!ctx || !img.naturalWidth || !img.naturalHeight) return;
 
   const cw = canvas.width;
   const ch = canvas.height;
-  const size = Math.max(1, Math.round(pixelSize));
-  const tw = Math.max(1, Math.round(cw / size));
-  const th = Math.max(1, Math.round(ch / size));
+  const sx = Math.max(1, Math.round(pixelSizeX));
+  const sy = Math.max(1, Math.round(pixelSizeY));
+  const tw = Math.max(1, Math.round(cw / sx));
+  const th = Math.max(1, Math.round(ch / sy));
 
   const buf = document.createElement("canvas");
   buf.width = tw;
@@ -53,34 +58,57 @@ function drawPixelated(
   if (fit === "cover") {
     const iRatio = iw / ih;
     const cRatio = cw / ch;
-    let cropX = 0, cropY = 0, cropW = iw, cropH = ih;
-    if (iRatio > cRatio) { cropW = ih * cRatio; cropX = (iw - cropW) / 2; }
-    else { cropH = iw / cRatio; cropY = (ih - cropH) / 2; }
-    bctx.drawImage(img, cropX, cropY, cropW, cropH, 0, 0, tw, th);
+    let cropX = 0,
+      cropY = 0,
+      cropW = iw,
+      cropH = ih;
+    if (iRatio > cRatio) {
+      cropW = ih * cRatio;
+      cropX = (iw - cropW) / 2;
+    } else {
+      cropH = iw / cRatio;
+      cropY = (ih - cropH) / 2;
+    }
+    bctx.drawImage(img, cropX + offsetX, cropY + offsetY, cropW, cropH, 0, 0, tw, th);
   } else {
     const iRatio = iw / ih;
     const cRatio = cw / ch;
-    let dx = 0, dy = 0, dw = tw, dh = th;
-    if (iRatio > cRatio) { dh = tw / iRatio; dy = (th - dh) / 2; }
-    else { dw = th * iRatio; dx = (tw - dw) / 2; }
-    bctx.drawImage(img, dx, dy, dw, dh);
+    let dx = 0,
+      dy = 0,
+      dw = tw,
+      dh = th;
+    if (iRatio > cRatio) {
+      dh = tw / iRatio;
+      dy = (th - dh) / 2;
+    } else {
+      dw = th * iRatio;
+      dx = (tw - dw) / 2;
+    }
+    bctx.drawImage(img, dx + offsetX, dy + offsetY, dw, dh);
   }
 
+  // Draw scaled-up pixelated buffer to visible canvas
   ctx.imageSmoothingEnabled = false;
   ctx.clearRect(0, 0, cw, ch);
   ctx.drawImage(buf, 0, 0, tw, th, 0, 0, cw, ch);
+
+  // Subtle digital shimmer accent while heavily pixelated
+  if (shimmer > 0.05) {
+    ctx.fillStyle = `rgba(56, 189, 248, ${shimmer * 0.04})`;
+    ctx.fillRect(0, 0, cw, ch);
+  }
 }
 
 export default function PixelReveal({
   src,
   fromPixelSize = 1,
-  toPixelSize = 48,
-  durationMs = 900,
+  toPixelSize = 42,
+  durationMs = 800,
   direction = "out",
   onComplete,
   className = "",
   style = {},
-  fit = "cover",
+  fit = "contain",
 }: PixelRevealProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rafRef = useRef<number | null>(null);
@@ -98,24 +126,61 @@ export default function PixelReveal({
       canvas.width = Math.round(rect.width * dpr);
       canvas.height = Math.round(rect.height * dpr);
 
-      const start = performance.now();
+      const startTime = performance.now();
 
       const tick = (now: number) => {
-        const raw = clamp((now - start) / durationMs, 0, 1);
-        const eased = easeInOut(raw);
+        const elapsed = now - startTime;
 
-        const pixelSize =
-          direction === "in"
-            ? fromPixelSize + (toPixelSize - fromPixelSize) * eased   // 1→48 (pixelate)
-            : toPixelSize + (fromPixelSize - toPixelSize) * eased;     // 48→1 (depixelate)
+        if (direction === "in") {
+          // Phase 1: Smooth ease from clear (1) to pixelated (toPixelSize)
+          // Phase 2: Once pixelated, stay active! Float, breathe, shift pixels dynamically like quantum data processing
+          const transitionProgress = clamp(elapsed / durationMs, 0, 1);
+          const eased = easeInOutCubic(transitionProgress);
 
-        drawPixelated(canvas, img, pixelSize, fit);
+          let baseSize = fromPixelSize + (toPixelSize - fromPixelSize) * eased;
 
-        if (raw < 1) {
+          // Continuous organic dynamic motion while backend is processing
+          if (transitionProgress >= 1) {
+            const loopTime = (elapsed - durationMs) * 0.003; // Time in seconds
+            // Breathing oscillation between (toPixelSize - 8) and (toPixelSize + 10)
+            const pulse = Math.sin(loopTime * 3.5) * 6;
+            // Independent X and Y micro jitter creates living pixel grid morph
+            const jitterX = Math.sin(loopTime * 7.2) * 3;
+            const jitterY = Math.cos(loopTime * 5.8) * 3;
+
+            // Micro floating offset in texture sampling
+            const microOffsetX = Math.sin(loopTime * 4.0) * 1.5;
+            const microOffsetY = Math.cos(loopTime * 4.0) * 1.5;
+
+            const sizeX = Math.max(12, baseSize + pulse + jitterX);
+            const sizeY = Math.max(12, baseSize + pulse + jitterY);
+            const shimmer = 0.5 + 0.5 * Math.sin(loopTime * 5.0);
+
+            drawPixelatedWithDynamics(canvas, img, sizeX, sizeY, microOffsetX, microOffsetY, fit, shimmer);
+          } else {
+            drawPixelatedWithDynamics(canvas, img, baseSize, baseSize, 0, 0, fit, 0);
+          }
+
+          // In "in" mode, keep looping continuously until parent switches to "revealing" ("out")
           rafRef.current = requestAnimationFrame(tick);
         } else {
-          drawPixelated(canvas, img, direction === "in" ? toPixelSize : 1, fit);
-          onComplete?.();
+          // "out" mode: Smoothly depixelate down to 1 with an elegant settling ease
+          const progress = clamp(elapsed / durationMs, 0, 1);
+          const eased = easeInOutCubic(progress);
+
+          // Eases down from toPixelSize (e.g. 42) down to 1
+          const currentSize = toPixelSize - (toPixelSize - 1) * eased;
+          const shimmer = Math.max(0, (1 - progress) * 0.6);
+
+          drawPixelatedWithDynamics(canvas, img, currentSize, currentSize, 0, 0, fit, shimmer);
+
+          if (progress < 1) {
+            rafRef.current = requestAnimationFrame(tick);
+          } else {
+            // Draw clean 1:1 final sharp frame
+            drawPixelatedWithDynamics(canvas, img, 1, 1, 0, 0, fit, 0);
+            onComplete?.();
+          }
         }
       };
 
