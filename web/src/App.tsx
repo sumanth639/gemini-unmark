@@ -20,7 +20,6 @@ import {
 } from "lucide-react";
 import JSZip from "jszip";
 import { saveAs } from "file-saver";
-import ImagePixelLoader from "./components/ImagePixelLoader";
 import {
   processImageFile,
   processVideoFile,
@@ -1221,34 +1220,14 @@ export default function App() {
                       </>
                     )}
 
-                    {/* Framer ImagePixelLoader Processing Experience */}
+                    {/* Custom Geometric Pixel Loader Overlay */}
                     {selectedItem.status === "processing" && (
-                      <div className="absolute inset-0 bg-black/65 backdrop-blur-sm flex flex-col items-center justify-center z-40 text-white rounded-sm select-none p-4 animate-in fade-in duration-150">
-                        <div className="bg-zinc-950/90 border border-zinc-800/90 rounded-2xl p-4 shadow-2xl backdrop-blur-md flex flex-col items-center gap-3.5 max-w-[280px] w-full">
-                          {/* Live Framer ImagePixelLoader Preview */}
-                          <div className="w-full h-36 rounded-xl overflow-hidden shadow-inner border border-zinc-800/80 bg-zinc-900 relative">
-                            {selectedItem.originalUrl ? (
-                              <ImagePixelLoader
-                                image={selectedItem.originalUrl}
-                                fit="cover"
-                                duration={1.6}
-                                pixelSize={36}
-                                radius={12}
-                                loop={true}
-                              />
-                            ) : (
-                              <div className="w-full h-full flex items-center justify-center">
-                                <Loader2 className="w-6 h-6 animate-spin text-zinc-400" />
-                              </div>
-                            )}
-                          </div>
-
-                          <div className="flex items-center gap-2">
-                            <span className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse" />
-                            <span className="text-xs font-medium text-zinc-200 tracking-wide">
-                              Restoring pixels…
-                            </span>
-                          </div>
+                      <div className="absolute inset-0 bg-black/70 backdrop-blur-sm flex flex-col items-center justify-center z-40 text-white rounded-sm select-none p-4 animate-in fade-in duration-150">
+                        <div className="bg-zinc-950/90 border border-zinc-800 rounded-2xl px-8 py-7 shadow-2xl backdrop-blur-md flex flex-col items-center gap-4">
+                          <div className="loader" />
+                          <span className="text-xs font-semibold text-zinc-200 tracking-wider uppercase font-mono mt-1">
+                            Cleaning watermark
+                          </span>
                         </div>
                       </div>
                     )}
