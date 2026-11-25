@@ -74,25 +74,8 @@ export default function App() {
   const [isDragging, setIsDragging] = useState(false);
   const dragCounter = useRef(0);
 
-  const processingSteps = [
-    "✨ Isolating Gemini alpha transparency...",
-    "📐 Inverting optical watermark equations...",
-    "🧠 Neural inpainting background texture...",
-    "💎 Polishing pixel perfection...",
-  ];
-  const [procStepIdx, setProcStepIdx] = useState(0);
-
   const fileInputRef = useRef<HTMLInputElement>(null);
   const imageFrameRef = useRef<HTMLDivElement>(null);
-
-  // Cycle fun processing text during cleaning
-  useEffect(() => {
-    if (!isProcessing && !items.some((it) => it.status === "processing")) return;
-    const timer = setInterval(() => {
-      setProcStepIdx((prev) => (prev + 1) % processingSteps.length);
-    }, 1100);
-    return () => clearInterval(timer);
-  }, [isProcessing, items]);
 
   // Poll local LaMa AI server health
   useEffect(() => {
@@ -738,34 +721,28 @@ export default function App() {
       onDrop={onDrop}
       className="min-h-screen bg-[#09090b] text-zinc-100 flex flex-col font-sans relative overflow-x-hidden"
     >
-      {/* Full-window Silver Frosted Drag & Drop Overlay */}
+      {/* Clean Minimal Silver Drag & Drop Overlay */}
       {isDragging && (
-        <div className="fixed inset-0 z-50 pointer-events-none bg-gradient-to-br from-white/25 via-zinc-100/15 to-slate-200/25 backdrop-blur-md border-4 border-dashed border-white/70 flex flex-col items-center justify-center gap-4 text-white shadow-2xl animate-silver-pulse">
-          <div className="w-20 h-20 rounded-3xl bg-white/20 border border-white/40 shadow-inner flex items-center justify-center text-white backdrop-blur-lg">
-            <Upload className="w-10 h-10 animate-bounce" />
+        <div className="fixed inset-0 z-50 pointer-events-none bg-slate-950/75 backdrop-blur-sm border-2 border-dashed border-zinc-400 flex flex-col items-center justify-center gap-3 text-white shadow-2xl">
+          <div className="w-14 h-14 rounded-2xl bg-zinc-900 border border-zinc-700 flex items-center justify-center text-zinc-200">
+            <Upload className="w-6 h-6" />
           </div>
-          <div className="text-center space-y-1">
-            <h3 className="text-2xl font-bold tracking-tight text-white drop-shadow-md">
+          <div className="text-center space-y-0.5">
+            <h3 className="text-base font-semibold text-zinc-100">
               Drop images or videos to load
             </h3>
-            <p className="text-sm font-medium text-white/80">
-              Automatic Gemini watermark detection and optical restoration
+            <p className="text-xs text-zinc-400">
+              Gemini or Imagen images & videos
             </p>
           </div>
         </div>
       )}
 
-      {/* Sleek Uploading / Initializing Loading Screen */}
+      {/* Simple Minimal Uploading Screen */}
       {isUploading && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex flex-col items-center justify-center gap-4 text-white animate-in fade-in duration-200">
-          <div className="relative flex items-center justify-center">
-            <div className="w-16 h-16 rounded-2xl border-2 border-indigo-500/30 border-t-indigo-400 animate-spin" />
-            <Sparkles className="w-6 h-6 text-indigo-400 absolute animate-pulse" />
-          </div>
-          <div className="text-center space-y-1.5">
-            <h4 className="text-base font-semibold text-zinc-100">{uploadProgressText}</h4>
-            <p className="text-xs text-zinc-400 font-mono">Scanning optical watermark signatures...</p>
-          </div>
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex flex-col items-center justify-center gap-3 text-white">
+          <Loader2 className="w-6 h-6 animate-spin text-zinc-300" />
+          <h4 className="text-xs font-medium text-zinc-200">{uploadProgressText}</h4>
         </div>
       )}
 
@@ -1243,56 +1220,53 @@ export default function App() {
                       </>
                     )}
 
-                    {/* High-Tech Futuristic Processing Experience */}
+                    {/* Clean Minimal Processing Overlay with Real Information */}
                     {selectedItem.status === "processing" && (
-                      <div className="absolute inset-0 bg-black/65 backdrop-blur-xs flex flex-col items-center justify-center gap-4 z-40 text-white rounded-sm p-6 select-none overflow-hidden">
-                        {/* Sweeping Laser Scanner Bar */}
-                        <div className="absolute left-0 right-0 h-1 bg-gradient-to-r from-transparent via-cyan-400 to-transparent shadow-[0_0_18px_rgba(34,211,238,0.95)] animate-laser pointer-events-none z-30" />
-
-                        {/* Targeted Holographic Reticle over Watermark Area */}
-                        {selectedItem.box && (
-                          <div
-                            className="absolute border border-cyan-400/90 bg-cyan-500/15 backdrop-blur-2xs shadow-[0_0_25px_rgba(34,211,238,0.5)] pointer-events-none z-35 animate-pulse"
-                            style={{
-                              left: `${(selectedItem.box.x / selectedItem.width) * 100}%`,
-                              top: `${(selectedItem.box.y / selectedItem.height) * 100}%`,
-                              width: `${(selectedItem.box.width / selectedItem.width) * 100}%`,
-                              height: `${(selectedItem.box.height / selectedItem.height) * 100}%`,
-                            }}
-                          >
-                            <div className="absolute -top-1.5 -left-1.5 w-3 h-3 border-t-2 border-l-2 border-cyan-300" />
-                            <div className="absolute -top-1.5 -right-1.5 w-3 h-3 border-t-2 border-r-2 border-cyan-300" />
-                            <div className="absolute -bottom-1.5 -left-1.5 w-3 h-3 border-b-2 border-l-2 border-cyan-300" />
-                            <div className="absolute -bottom-1.5 -right-1.5 w-3 h-3 border-b-2 border-r-2 border-cyan-300" />
-                            <div className="absolute inset-0 flex items-center justify-center">
-                              <Sparkles className="w-4 h-4 text-cyan-300 animate-spin" />
-                            </div>
-                          </div>
-                        )}
-
-                        {/* Central HUD Card */}
-                        <div className="relative flex flex-col items-center gap-3.5 bg-zinc-950/85 border border-zinc-800/90 rounded-2xl p-5 shadow-2xl backdrop-blur-md max-w-xs w-full text-center">
-                          <div className="relative flex items-center justify-center">
-                            <div className="w-14 h-14 rounded-full border border-cyan-500/30 animate-ping absolute" />
-                            <div className="w-12 h-12 rounded-full border-2 border-dashed border-cyan-400/60 animate-radar" />
-                            <div className="w-9 h-9 rounded-xl bg-zinc-900 border border-cyan-400/50 flex items-center justify-center shadow-[0_0_15px_rgba(34,211,238,0.5)]">
-                              <Sparkles className="w-4 h-4 text-cyan-300 animate-pulse" />
-                            </div>
-                          </div>
-
-                          <div className="flex flex-col items-center gap-1">
-                            <span className="text-xs font-semibold tracking-wider uppercase text-zinc-100 flex items-center gap-1.5">
-                              <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 shadow-[0_0_8px_rgba(34,211,238,1)] animate-ping" />
-                              Optical Neural Restorer
+                      <div className="absolute inset-0 bg-black/80 backdrop-blur-sm flex flex-col items-center justify-center z-40 text-white rounded-sm p-4 select-none">
+                        <div className="bg-zinc-950/90 border border-zinc-800 rounded-xl px-5 py-4 shadow-2xl flex flex-col items-center gap-3.5 min-w-[270px] max-w-sm">
+                          <div className="flex items-center gap-2.5">
+                            <Loader2 className="w-4 h-4 animate-spin text-zinc-300" />
+                            <span className="text-xs font-semibold text-zinc-100 tracking-wide">
+                              Restoring Pixels
                             </span>
-                            <p className="text-[11px] text-cyan-300/90 font-mono transition-all duration-300 min-h-[1.25rem]">
-                              {processingSteps[procStepIdx]}
-                            </p>
                           </div>
 
-                          {/* Shimmering Progress Indicator */}
-                          <div className="w-full h-1 bg-zinc-800 rounded-full overflow-hidden border border-zinc-700/60 relative">
-                            <div className="absolute inset-0 w-1/2 bg-gradient-to-r from-transparent via-cyan-400 to-transparent animate-shimmer" />
+                          {/* Real Image & Watermark Parameters */}
+                          <div className="w-full border-t border-zinc-800/80 pt-2.5 flex flex-col gap-1.5 text-[11px] font-mono">
+                            <div className="flex items-center justify-between">
+                              <span className="text-zinc-500">Target Area</span>
+                              <span className="text-zinc-200 font-medium">
+                                {selectedItem.box.width}×{selectedItem.box.height} px
+                              </span>
+                            </div>
+                            <div className="flex items-center justify-between">
+                              <span className="text-zinc-500">Position</span>
+                              <span className="text-zinc-200">
+                                ({selectedItem.box.x}, {selectedItem.box.y})
+                              </span>
+                            </div>
+                            <div className="flex items-center justify-between">
+                              <span className="text-zinc-500">Resolution</span>
+                              <span className="text-zinc-200">
+                                {selectedItem.width}×{selectedItem.height}
+                              </span>
+                            </div>
+                            <div className="flex items-center justify-between">
+                              <span className="text-zinc-500">Mode</span>
+                              <span className={selectedItem.isManualBox ? "text-amber-400 font-medium" : "text-emerald-400 font-medium"}>
+                                {selectedItem.isManualBox ? "Manual Box" : "AI Detected"}
+                              </span>
+                            </div>
+                            <div className="flex items-center justify-between">
+                              <span className="text-zinc-500">Engine</span>
+                              <span className="text-zinc-300">
+                                {selectedItem.isVideo
+                                  ? "Video Inpainter"
+                                  : lamaServerAvailable
+                                  ? "LaMa Neural AI"
+                                  : "In-Browser Client"}
+                              </span>
+                            </div>
                           </div>
                         </div>
                       </div>

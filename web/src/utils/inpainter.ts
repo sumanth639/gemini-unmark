@@ -478,7 +478,7 @@ export async function processImageFile(
   exportFormat: "keep" | "jpg" | "png" = "keep",
   quality = 0.95,
   preferredEngine: "auto" | "lama" | "client" = "auto",
-  isManualBox = false
+  _isManualBox = false
 ): Promise<InpaintResult> {
   const startTime = performance.now();
   const originalUrl = URL.createObjectURL(file);
@@ -499,7 +499,8 @@ export async function processImageFile(
       formData.append("tone", (box.tone || 0).toString());
       formData.append("format", exportFormat);
       formData.append("quality", Math.round(quality * 100).toString());
-      formData.append("auto_detect", isManualBox ? "false" : "true");
+      // Always restore the exact box coordinates selected on screen
+      formData.append("auto_detect", "false");
 
       const res = await fetch(`${getApiBaseUrl()}/api/inpaint`, {
         method: "POST",
