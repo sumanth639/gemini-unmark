@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import JSZip from "jszip";
 import { saveAs } from "file-saver";
+import ImagePixelLoader from "./components/ImagePixelLoader";
 import {
   processImageFile,
   processVideoFile,
@@ -1220,34 +1221,33 @@ export default function App() {
                       </>
                     )}
 
-                    {/* Aesthetic Modern Processing Experience */}
+                    {/* Framer ImagePixelLoader Processing Experience */}
                     {selectedItem.status === "processing" && (
-                      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm flex flex-col items-center justify-center z-40 text-white rounded-sm select-none animate-in fade-in duration-150">
-                        <div className="bg-zinc-900/90 border border-zinc-800/90 rounded-2xl px-6 py-5 shadow-2xl backdrop-blur-md flex flex-col items-center gap-3.5 min-w-[220px]">
-                          {/* Polished Spinner Squircle */}
-                          <div className="relative flex items-center justify-center">
-                            <div className="w-10 h-10 rounded-xl bg-zinc-950/80 border border-zinc-800 flex items-center justify-center text-zinc-200 shadow-inner">
-                              <Sparkles className="w-4 h-4 text-zinc-200" />
-                            </div>
-                            <div
-                              className="absolute -inset-1 rounded-2xl border border-zinc-700/30 border-t-zinc-200 animate-spin"
-                              style={{ animationDuration: "1.1s" }}
-                            />
+                      <div className="absolute inset-0 bg-black/65 backdrop-blur-sm flex flex-col items-center justify-center z-40 text-white rounded-sm select-none p-4 animate-in fade-in duration-150">
+                        <div className="bg-zinc-950/90 border border-zinc-800/90 rounded-2xl p-4 shadow-2xl backdrop-blur-md flex flex-col items-center gap-3.5 max-w-[280px] w-full">
+                          {/* Live Framer ImagePixelLoader Preview */}
+                          <div className="w-full h-36 rounded-xl overflow-hidden shadow-inner border border-zinc-800/80 bg-zinc-900 relative">
+                            {selectedItem.originalUrl ? (
+                              <ImagePixelLoader
+                                image={selectedItem.originalUrl}
+                                fit="cover"
+                                duration={1.6}
+                                pixelSize={36}
+                                radius={12}
+                                loop={true}
+                              />
+                            ) : (
+                              <div className="w-full h-full flex items-center justify-center">
+                                <Loader2 className="w-6 h-6 animate-spin text-zinc-400" />
+                              </div>
+                            )}
                           </div>
 
-                          {/* Refined Label */}
-                          <div className="flex flex-col items-center gap-0.5 text-center">
-                            <span className="text-xs font-semibold text-zinc-100 tracking-wide">
-                              Removing Watermark
-                            </span>
-                            <span className="text-[11px] text-zinc-400 font-mono">
+                          <div className="flex items-center gap-2">
+                            <span className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse" />
+                            <span className="text-xs font-medium text-zinc-200 tracking-wide">
                               Restoring pixels…
                             </span>
-                          </div>
-
-                          {/* Micro Progress Bar */}
-                          <div className="w-32 h-1 bg-zinc-800/80 rounded-full overflow-hidden relative">
-                            <div className="absolute inset-0 w-1/2 bg-gradient-to-r from-transparent via-zinc-200 to-transparent animate-shimmer" />
                           </div>
                         </div>
                       </div>
