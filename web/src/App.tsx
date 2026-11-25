@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import JSZip from "jszip";
 import { saveAs } from "file-saver";
+import PixelReveal from "./components/PixelReveal";
 import {
   processImageFile,
   processVideoFile,
@@ -73,6 +74,8 @@ export default function App() {
   const [uploadProgressText, setUploadProgressText] = useState("Opening image...");
   const [isDragging, setIsDragging] = useState(false);
   const dragCounter = useRef(0);
+  // 'idle' | 'pixelating' (processing→max pixels) | 'revealing' (done→clear)
+  const [pixelPhase, setPixelPhase] = useState<"idle" | "pixelating" | "revealing">("idle");
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const imageFrameRef = useRef<HTMLDivElement>(null);
@@ -301,6 +304,7 @@ export default function App() {
     // Auto reset 3.5x zoom back to full size so user can see before/after comparison
     setZoomCorner(false);
 
+    setPixelPhase("pixelating");
     setItems((prev) =>
       prev.map((it) => (it.id === itemId ? { ...it, status: "processing" } : it))
     );
@@ -329,6 +333,7 @@ export default function App() {
               : it
           )
         );
+        setPixelPhase("idle");
       } else {
         const result = await processImageFile(
           item.file,
@@ -357,9 +362,11 @@ export default function App() {
           )
         );
         setShowTargetBox(false);
-        setSplitPos(50);
+        // Trigger reveal animation; setSplitPos called in onComplete
+        setPixelPhase("revealing");
       }
     } catch (err: any) {
+      setPixelPhase("idle");
       setItems((prev) =>
         prev.map((it) =>
           it.id === itemId ? { ...it, status: "error", error: err.message || "Failed" } : it
@@ -377,6 +384,7 @@ export default function App() {
     const pending = items.filter((it) => it.status === "pending" || it.status === "error");
 
     for (const item of pending) {
+      setPixelPhase("pixelating");
       setItems((prev) =>
         prev.map((it) => (it.id === item.id ? { ...it, status: "processing" } : it))
       );
@@ -403,6 +411,7 @@ export default function App() {
                 : it
             )
           );
+          setPixelPhase("idle");
         } else {
           const result = await processImageFile(
             item.file,
@@ -429,8 +438,10 @@ export default function App() {
                 : it
             )
           );
+          setPixelPhase("revealing");
         }
       } catch (err: any) {
+        setPixelPhase("idle");
         setItems((prev) =>
           prev.map((it) =>
             it.id === item.id
@@ -1220,10 +1231,34 @@ export default function App() {
                       </>
                     )}
 
-                    {/* Classic Horizontal Scanner Line sweeping up and down */}
-                    {selectedItem.status === "processing" && (
-                      <div className="absolute inset-0 pointer-events-none z-40 overflow-hidden">
-                        <div className="classic-scan-line" />
+                    {/* Pixel Reveal Effect (pixelating in during processing, revealing out when done) */}
+                    {(pixelPhase === "pixelating" || (selectedItem.status === "processing" && pixelPhase !== "revealing")) && selectedItem.originalUrl && (
+                      <div className="absolute inset-0 pointer-events-none z-40 overflow-hidden rounded-sm">
+                        <PixelReveal
+                          src={selectedItem.originalUrl}
+                          direction="in"
+                          fromPixelSize={1}
+                          toPixelSize={48}
+                          durationMs={800}
+                          fit="contain"
+                        />
+                      </div>
+                    )}
+                    {pixelPhase === "revealing" && selectedItem.previewUrl && (
+                      <div className="absolute inset-0 pointer-events-none z-40 overflow-hidden rounded-sm">
+                        <PixelReveal
+                          src={selectedItem.previewUrl}
+                          direction="out"
+                          fromPixelSize={1}
+                          toPixelSize={48}
+                          durationMs={900}
+                          fit="contain"
+                          onComplete={() => {
+                            setPixelPhase("idle");
+                            setSplitPos(50);
+                            setShowTargetBox(false);
+                          }}
+                        />
                       </div>
                     )}
                   </div>
