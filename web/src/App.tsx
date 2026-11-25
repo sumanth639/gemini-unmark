@@ -1220,12 +1220,35 @@ export default function App() {
                       </>
                     )}
 
-                    {/* Simple Minimal Processing Loading Overlay */}
+                    {/* Aesthetic Modern Processing Experience */}
                     {selectedItem.status === "processing" && (
-                      <div className="absolute inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center z-40 text-white rounded-sm select-none">
-                        <div className="bg-zinc-950/85 border border-zinc-800 px-4 py-2.5 rounded-xl flex items-center gap-2.5 shadow-xl">
-                          <Loader2 className="w-4 h-4 animate-spin text-zinc-300" />
-                          <span className="text-xs font-medium text-zinc-200">Cleaning...</span>
+                      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm flex flex-col items-center justify-center z-40 text-white rounded-sm select-none animate-in fade-in duration-150">
+                        <div className="bg-zinc-900/90 border border-zinc-800/90 rounded-2xl px-6 py-5 shadow-2xl backdrop-blur-md flex flex-col items-center gap-3.5 min-w-[220px]">
+                          {/* Polished Spinner Squircle */}
+                          <div className="relative flex items-center justify-center">
+                            <div className="w-10 h-10 rounded-xl bg-zinc-950/80 border border-zinc-800 flex items-center justify-center text-zinc-200 shadow-inner">
+                              <Sparkles className="w-4 h-4 text-zinc-200" />
+                            </div>
+                            <div
+                              className="absolute -inset-1 rounded-2xl border border-zinc-700/30 border-t-zinc-200 animate-spin"
+                              style={{ animationDuration: "1.1s" }}
+                            />
+                          </div>
+
+                          {/* Refined Label */}
+                          <div className="flex flex-col items-center gap-0.5 text-center">
+                            <span className="text-xs font-semibold text-zinc-100 tracking-wide">
+                              Removing Watermark
+                            </span>
+                            <span className="text-[11px] text-zinc-400 font-mono">
+                              Restoring pixels…
+                            </span>
+                          </div>
+
+                          {/* Micro Progress Bar */}
+                          <div className="w-32 h-1 bg-zinc-800/80 rounded-full overflow-hidden relative">
+                            <div className="absolute inset-0 w-1/2 bg-gradient-to-r from-transparent via-zinc-200 to-transparent animate-shimmer" />
+                          </div>
                         </div>
                       </div>
                     )}
