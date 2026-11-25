@@ -311,6 +311,8 @@ export default function App() {
               : it
           )
         );
+        setShowTargetBox(false);
+        setSplitPos(50);
       }
     } catch (err: any) {
       setItems((prev) =>
@@ -394,6 +396,8 @@ export default function App() {
     }
 
     setIsProcessing(false);
+    setShowTargetBox(false);
+    setSplitPos(50);
   };
 
   // Apply current selected item's coordinates to all items
@@ -937,30 +941,51 @@ export default function App() {
                       </div>
                     )}
 
-                    {/* Mode Toggles when Advanced Mode is enabled */}
-                    {enableAdvancedControls && (
-                      <div className="flex items-center gap-1 bg-zinc-950 p-0.5 rounded-md border border-zinc-800 shrink-0">
+                    {/* View mode toggle tabs when cleaned image is available */}
+                    {selectedItem.previewUrl && (
+                      <div className="flex items-center gap-1 bg-zinc-950 p-0.5 rounded-md border border-zinc-800 shrink-0 text-[11px]">
                         <button
-                          onClick={() => setEditorMode("preview")}
-                          className={`px-2 py-0.5 rounded text-[11px] font-medium transition flex items-center gap-1 ${
-                            editorMode === "preview"
+                          onClick={() => {
+                            setSplitPos(50);
+                            setShowTargetBox(false);
+                          }}
+                          className={`px-2 py-0.5 rounded font-medium transition flex items-center gap-1 ${
+                            splitPos > 0 && splitPos < 100 && !showTargetBox
                               ? "bg-zinc-800 text-white shadow-sm"
                               : "text-zinc-400 hover:text-zinc-200"
                           }`}
+                          title="Split comparison slider"
                         >
                           <ArrowRightLeft className="w-3 h-3" />
                           Compare
                         </button>
                         <button
-                          onClick={() => setEditorMode("adjust")}
-                          className={`px-2 py-0.5 rounded text-[11px] font-medium transition flex items-center gap-1 ${
-                            editorMode === "adjust"
+                          onClick={() => {
+                            setSplitPos(0);
+                            setShowTargetBox(false);
+                          }}
+                          className={`px-2 py-0.5 rounded font-medium transition ${
+                            splitPos === 0 && !showTargetBox
                               ? "bg-zinc-800 text-white shadow-sm"
                               : "text-zinc-400 hover:text-zinc-200"
                           }`}
+                          title="View 100% Cleaned image"
                         >
-                          <Crosshair className="w-3 h-3" />
-                          Overlay
+                          Cleaned
+                        </button>
+                        <button
+                          onClick={() => {
+                            setSplitPos(100);
+                            setShowTargetBox(false);
+                          }}
+                          className={`px-2 py-0.5 rounded font-medium transition ${
+                            splitPos === 100 && !showTargetBox
+                              ? "bg-zinc-800 text-white shadow-sm"
+                              : "text-zinc-400 hover:text-zinc-200"
+                          }`}
+                          title="View 100% Original image"
+                        >
+                          Original
                         </button>
                       </div>
                     )}
@@ -1001,13 +1026,9 @@ export default function App() {
                         {/* Cleaned Image Overlay with Split Slider */}
                         {selectedItem.previewUrl && (
                           <div
-                            className="absolute inset-0 overflow-hidden pointer-events-none select-none"
+                            className="absolute inset-0 overflow-hidden pointer-events-none select-none z-10"
                             style={{
-                              clipPath:
-                                editorMode === "preview"
-                                  ? `inset(0 0 0 ${splitPos}%)`
-                                  : "none",
-                              opacity: editorMode === "preview" ? 1 : 0,
+                              clipPath: `inset(0 0 0 ${splitPos}%)`,
                             }}
                           >
                             <img
@@ -1019,13 +1040,13 @@ export default function App() {
                         )}
 
                         {/* Split Divider Handle */}
-                        {editorMode === "preview" && selectedItem.previewUrl && (
+                        {selectedItem.previewUrl && !showTargetBox && (
                           <>
                             <div
-                              className="absolute top-0 bottom-0 w-px bg-white/90 shadow-[0_0_8px_rgba(255,255,255,0.8)] z-20 flex items-center justify-center pointer-events-none"
+                              className="absolute top-0 bottom-0 w-0.5 bg-white shadow-[0_0_8px_rgba(255,255,255,0.9)] z-20 flex items-center justify-center pointer-events-none"
                               style={{ left: `${splitPos}%` }}
                             >
-                              <div className="w-5 h-5 rounded-full bg-white text-zinc-900 shadow-md flex items-center justify-center text-[8px] font-bold">
+                              <div className="w-6 h-6 rounded-full bg-white text-zinc-950 shadow-md flex items-center justify-center text-[10px] font-bold select-none border border-zinc-300">
                                 ↔
                               </div>
                             </div>
@@ -1036,16 +1057,14 @@ export default function App() {
                               max="100"
                               value={splitPos}
                               onChange={(e) => setSplitPos(Number(e.target.value))}
-                              className="absolute inset-0 w-full h-full opacity-0 cursor-ew-resize z-30"
-                              title="Drag to compare"
+                              className="absolute inset-0 w-full h-full opacity-0 cursor-ew-resize z-25"
+                              title="Drag left/right to compare Before and After"
                             />
                           </>
                         )}
 
-                        {/* Interactive Target Box with Ultra-Thin Hairline Border and Crisp Handles */}
-                        {((selectedItem.status !== "done" && showTargetBox) ||
-                          editorMode === "adjust" ||
-                          (showTargetBox && !selectedItem.previewUrl)) &&
+                        {/* Interactive Target Box: shown when uncleaned or when user clicks Adjust Box */}
+                        {((!selectedItem.previewUrl) || showTargetBox) &&
                           selectedItem.width > 0 &&
                           selectedItem.height > 0 && (
                             <div
@@ -1127,13 +1146,13 @@ export default function App() {
                   </div>
 
                   {/* Discreet Viewer Badges */}
-                  {editorMode === "preview" && selectedItem.previewUrl && (
+                  {selectedItem.previewUrl && (
                     <>
-                      <span className="absolute top-2.5 left-2.5 bg-zinc-950/80 backdrop-blur text-zinc-400 text-[10px] px-2 py-0.5 rounded font-mono border border-zinc-800 z-10 pointer-events-none">
-                        Original
+                      <span className="absolute top-2.5 left-2.5 bg-zinc-950/85 backdrop-blur text-zinc-400 text-[10px] px-2 py-0.5 rounded font-mono border border-zinc-800 z-10 pointer-events-none">
+                        Original (Before)
                       </span>
-                      <span className="absolute top-2.5 right-2.5 bg-zinc-950/80 backdrop-blur text-zinc-200 text-[10px] px-2 py-0.5 rounded font-mono border border-zinc-800 z-10 pointer-events-none">
-                        Cleaned
+                      <span className="absolute top-2.5 right-2.5 bg-zinc-950/85 backdrop-blur text-emerald-400 text-[10px] px-2 py-0.5 rounded font-mono border border-zinc-800 z-10 pointer-events-none font-medium">
+                        Cleaned (After)
                       </span>
                     </>
                   )}
