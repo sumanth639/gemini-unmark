@@ -11,7 +11,9 @@ import sys
 from pathlib import Path
 from tqdm import tqdm
 
-from gemini_unmark.lama import LamaInpainter, process_image_lama, DEFAULT_BOX
+from gemini_unmark.lama import LamaInpainter, process_image_lama
+
+DEFAULT_BOX = (1254, 646, 1304, 700)
 
 SUPPORTED_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff"}
 
