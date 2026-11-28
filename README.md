@@ -4,7 +4,6 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Privacy: 100% In-Browser](https://img.shields.io/badge/Privacy-100%25%20In--Browser-brightgreen.svg)](#-100-client-side-privacy)
-[![Tests: Passing](https://img.shields.io/badge/Tests-Passing-success.svg)](tests/)
 [![Vite](https://img.shields.io/badge/Vite-Ready-646CFF.svg)](web/)
 [![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-3776AB.svg)](pyproject.toml)
 
@@ -44,7 +43,7 @@ Open [http://localhost:5173](http://localhost:5173) in your browser.
 ### Deploy to GitHub Pages (One-Click)
 
 This repository includes a preconfigured GitHub Actions workflow (`.github/workflows/deploy.yml`):
-1. Fork or push this repository to GitHub.
+1. Push this repository to GitHub.
 2. In your repo: navigate to **Settings** > **Pages**.
 3. Under **Build and deployment** > **Source**, select **GitHub Actions**.
 4. Every push to `main` deploys the latest version automatically!
@@ -67,7 +66,7 @@ python -m venv .venv
 source .venv/bin/activate   # On Windows: .\.venv\Scripts\Activate.ps1
 
 # Install dependencies
-pip install -e ".[dev]"
+pip install -e .
 pip install -r requirements.txt
 ```
 
@@ -108,7 +107,6 @@ gemini-unmark/
 │   ├── lama.py                    # Neural LaMa ONNX inpainter
 │   ├── restorer.py                # Alpha unblending engine
 │   └── video.py                   # Video watermark temporal processor
-├── tests/                         # Pytest test suite
 ├── web/                           # 100% Client-Side React Web App
 │   ├── src/                       # TypeScript React source
 │   │   ├── components/PixelReveal # Localized dynamic pixel animation component
@@ -119,25 +117,6 @@ gemini-unmark/
 ├── pyproject.toml                 # Python package configuration
 └── requirements.txt               # Python dependencies
 ```
-
----
-
-## 🧪 Running Tests
-
-```bash
-# Python test suite
-pytest
-
-# Web app build & type check
-cd web
-npm run build
-```
-
----
-
-## 🤝 Contributing
-
-Contributions are welcomed! Please see [CONTRIBUTING.md](CONTRIBUTING.md) for setup details, style guidelines, and open ideas.
 
 ---
 

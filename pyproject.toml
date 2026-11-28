@@ -16,9 +16,6 @@ dependencies = [
   "tqdm>=4.65",
 ]
 
-[project.optional-dependencies]
-dev = ["pytest"]
-
 [project.scripts]
 gemini-unmark = "gemini_unmark.cli:main"
 
