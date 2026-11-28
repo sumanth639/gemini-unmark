@@ -45,7 +45,7 @@ The app runs on Python with a unified FastAPI backend that serves the modern Rea
 
 ```bash
 # Clone the repository
-git clone https://github.com/your-username/gemini-unmark.git
+git clone https://github.com/sumanth639/gemini-unmark.git
 cd gemini-unmark
 
 # Create and activate virtual environment

@@ -812,7 +812,7 @@ export default function App() {
           </button>
 
           <a
-            href="https://github.com"
+            href="https://github.com/sumanth639/gemini-unmark"
             target="_blank"
             rel="noreferrer"
             className="p-1.5 rounded-md border border-zinc-800 text-zinc-400 hover:text-zinc-200 hover:bg-zinc-900 transition"
