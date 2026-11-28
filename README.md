@@ -89,7 +89,16 @@ cd ..
 
 ### Start the server
 
+Make sure your virtual environment is active (or run directly with `.venv` Python):
+
 ```bash
+# Windows (PowerShell):
+.\.venv\Scripts\python.exe server.py
+
+# macOS / Linux:
+./.venv/bin/python server.py
+
+# Or if your venv is already active:
 python server.py
 ```
 
