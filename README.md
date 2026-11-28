@@ -39,9 +39,11 @@ You can use Gemini Unmark in two ways. Both use the same neural engine.
 ## Features
 
 - **Neural inpainting:** LaMa (ONNX) rebuilds the covered area, matching the surrounding texture and lighting.
+- **Interactive adjustable box:** draggable and 8-way resizable target box with pointer-lock precision, allowing you to manually reposition, resize, and fine-tune watermark coordinates anywhere on the image.
 - **Shape-accurate mask:** a 12-point astroid star polygon follows the sparkle contour, so the edit stays confined to the logo and its immediate surroundings.
 - **Automatic detection:** template matching finds the watermark across common resolutions (1376×768, 2K, 4K, square and custom crops), with a manual override.
-- **Batch processing:** clean many files at once.
+- **Live web editor:** interactive before/after split comparison slider and 3.5× corner zoom inspection lens.
+- **Batch processing:** clean many files at once and export results as an organized `.zip`.
 - **Video support:** temporal watermark removal with the audio track preserved (web interface).
 
 ## Requirements
