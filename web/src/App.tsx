@@ -64,7 +64,6 @@ export default function App() {
   const [showSettings, setShowSettings] = useState(false);
   const [splitPos, setSplitPos] = useState(50);
   const [zoomCorner, setZoomCorner] = useState(false);
-  const [editorMode, setEditorMode] = useState<"preview" | "adjust">("preview");
   const [enableAdvancedControls, setEnableAdvancedControls] = useState(false);
   const [showTargetBox, setShowTargetBox] = useState(true);
   const [lamaServerAvailable, setLamaServerAvailable] = useState<boolean>(true);
@@ -603,6 +602,9 @@ export default function App() {
     e.stopPropagation();
     e.preventDefault();
 
+    const targetEl = e.currentTarget as HTMLElement;
+    targetEl.setPointerCapture(e.pointerId);
+
     const startClientX = e.clientX;
     const startClientY = e.clientY;
     const startBoxX = selectedItem.box.x;
@@ -610,8 +612,10 @@ export default function App() {
     const frameRect = imageFrameRef.current?.getBoundingClientRect();
     if (!frameRect || frameRect.width === 0 || frameRect.height === 0) return;
 
-    const pxToImgX = selectedItem.width / frameRect.width;
-    const pxToImgY = selectedItem.height / frameRect.height;
+    // Account for zoom transform scale (3.5x when zoomCorner is true)
+    const zoomScale = zoomCorner ? 3.5 : 1.0;
+    const pxToImgX = (selectedItem.width / (frameRect.width / zoomScale));
+    const pxToImgY = (selectedItem.height / (frameRect.height / zoomScale));
 
     const onPointerMove = (moveEvt: PointerEvent) => {
       const dx = (moveEvt.clientX - startClientX) * pxToImgX;
@@ -625,13 +629,18 @@ export default function App() {
       updateSelectedBox({ x: newX, y: newY }, true);
     };
 
-    const onPointerUp = () => {
+    const onPointerUp = (upEvt: PointerEvent) => {
+      try {
+        targetEl.releasePointerCapture(upEvt.pointerId);
+      } catch {}
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointercancel", onPointerUp);
     };
 
     window.addEventListener("pointermove", onPointerMove);
     window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointercancel", onPointerUp);
   };
 
   // Drag to resize target box (8 directions)
@@ -643,14 +652,18 @@ export default function App() {
     e.stopPropagation();
     e.preventDefault();
 
+    const targetEl = e.currentTarget as HTMLElement;
+    targetEl.setPointerCapture(e.pointerId);
+
     const startClientX = e.clientX;
     const startClientY = e.clientY;
     const startBox = { ...selectedItem.box };
     const frameRect = imageFrameRef.current?.getBoundingClientRect();
     if (!frameRect || frameRect.width === 0 || frameRect.height === 0) return;
 
-    const pxToImgX = selectedItem.width / frameRect.width;
-    const pxToImgY = selectedItem.height / frameRect.height;
+    const zoomScale = zoomCorner ? 3.5 : 1.0;
+    const pxToImgX = (selectedItem.width / (frameRect.width / zoomScale));
+    const pxToImgY = (selectedItem.height / (frameRect.height / zoomScale));
 
     const onPointerMove = (moveEvt: PointerEvent) => {
       const dx = (moveEvt.clientX - startClientX) * pxToImgX;
@@ -683,13 +696,18 @@ export default function App() {
       updateSelectedBox({ x: newX, y: newY, width: newW, height: newH }, true);
     };
 
-    const onPointerUp = () => {
+    const onPointerUp = (upEvt: PointerEvent) => {
+      try {
+        targetEl.releasePointerCapture(upEvt.pointerId);
+      } catch {}
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointercancel", onPointerUp);
     };
 
     window.addEventListener("pointermove", onPointerMove);
     window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointercancel", onPointerUp);
   };
 
   // Click on canvas to move box center
@@ -1425,18 +1443,22 @@ export default function App() {
                           </button>
                           <button
                             onClick={() => {
-                              setShowTargetBox(!showTargetBox);
-                              setEditorMode("adjust");
+                              const nextShow = !showTargetBox;
+                              setShowTargetBox(nextShow);
+                              if (nextShow) {
+                                // Reset split to original view so user sees where the watermark was
+                                setSplitPos(0);
+                              }
                             }}
                             className={`px-3 py-2.5 rounded-lg text-xs font-medium transition border flex items-center gap-1 ${
-                              showTargetBox && editorMode === "adjust"
-                                ? "bg-zinc-800 text-white border-zinc-600"
+                              showTargetBox
+                                ? "bg-red-500/20 text-red-300 border-red-500/50"
                                 : "bg-zinc-900 hover:bg-zinc-800 text-zinc-300 border-zinc-700"
                             }`}
                             title="Show red box to adjust location and re-clean"
                           >
                             <Crosshair className="w-3.5 h-3.5 text-red-400" />
-                            Adjust Box
+                            {showTargetBox ? "Done Adjusting" : "Adjust Box"}
                           </button>
                           <button
                             onClick={() => processSingleItem(selectedItem.id)}
