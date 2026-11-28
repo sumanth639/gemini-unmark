@@ -612,10 +612,10 @@ export default function App() {
     const frameRect = imageFrameRef.current?.getBoundingClientRect();
     if (!frameRect || frameRect.width === 0 || frameRect.height === 0) return;
 
-    // Account for zoom transform scale (3.5x when zoomCorner is true)
-    const zoomScale = zoomCorner ? 3.5 : 1.0;
-    const pxToImgX = (selectedItem.width / (frameRect.width / zoomScale));
-    const pxToImgY = (selectedItem.height / (frameRect.height / zoomScale));
+    // frameRect is the actual rendered on-screen rectangle (already accounting for scale/zoom).
+    // Mapping clientX/Y delta directly to natural image coordinates ensures 1:1 mouse tracking.
+    const pxToImgX = selectedItem.width / frameRect.width;
+    const pxToImgY = selectedItem.height / frameRect.height;
 
     const onPointerMove = (moveEvt: PointerEvent) => {
       const dx = (moveEvt.clientX - startClientX) * pxToImgX;
@@ -661,9 +661,9 @@ export default function App() {
     const frameRect = imageFrameRef.current?.getBoundingClientRect();
     if (!frameRect || frameRect.width === 0 || frameRect.height === 0) return;
 
-    const zoomScale = zoomCorner ? 3.5 : 1.0;
-    const pxToImgX = (selectedItem.width / (frameRect.width / zoomScale));
-    const pxToImgY = (selectedItem.height / (frameRect.height / zoomScale));
+    // frameRect is the rendered on-screen box
+    const pxToImgX = selectedItem.width / frameRect.width;
+    const pxToImgY = selectedItem.height / frameRect.height;
 
     const onPointerMove = (moveEvt: PointerEvent) => {
       const dx = (moveEvt.clientX - startClientX) * pxToImgX;
