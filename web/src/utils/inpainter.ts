@@ -80,6 +80,10 @@ export function getApiBaseUrl(): string {
   if (typeof window !== "undefined") {
     const saved = localStorage.getItem("gemini_unmark_api_url");
     if (saved) return saved.trim().replace(/\/+$/, "");
+    // If the web UI is being served directly from Python FastAPI server (http://localhost:8000)
+    if (window.location.port === "8000") {
+      return window.location.origin;
+    }
   }
   return "http://127.0.0.1:8000";
 }
@@ -486,49 +490,58 @@ export async function processImageFile(
   const dims = await getImageNaturalDimensions(file);
   const box = customBox || getScaledWatermark(dims.width, dims.height);
 
-  // 1. Try local LaMa Neural AI Server (if not explicitly forced to client)
-  if (preferredEngine !== "client") {
-    try {
-      const formData = new FormData();
-      formData.append("file", file);
-      formData.append("x0", box.x.toString());
-      formData.append("y0", box.y.toString());
-      formData.append("x1", (box.x + box.width).toString());
-      formData.append("y1", (box.y + box.height).toString());
-      formData.append("grow", Math.max(4, box.grow).toString());
-      formData.append("tone", (box.tone || 0).toString());
-      formData.append("format", exportFormat);
-      formData.append("quality", Math.round(quality * 100).toString());
-      // Always restore the exact box coordinates selected on screen
-      formData.append("auto_detect", "false");
+  // Connect directly to local LaMa AI neural backend
+  try {
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("x0", box.x.toString());
+    formData.append("y0", box.y.toString());
+    formData.append("x1", (box.x + box.width).toString());
+    formData.append("y1", (box.y + box.height).toString());
+    formData.append("grow", Math.max(4, box.grow).toString());
+    formData.append("tone", (box.tone || 0).toString());
+    formData.append("format", exportFormat);
+    formData.append("quality", Math.round(quality * 100).toString());
+    // Always restore the exact box coordinates selected on screen
+    formData.append("auto_detect", "false");
 
-      const res = await fetch(`${getApiBaseUrl()}/api/inpaint`, {
-        method: "POST",
-        body: formData,
-        signal: AbortSignal.timeout(20000),
-      });
+    const res = await fetch(`${getApiBaseUrl()}/api/inpaint`, {
+      method: "POST",
+      body: formData,
+      signal: AbortSignal.timeout(60000),
+    });
 
-      if (res.ok) {
-        const blob = await res.blob();
-        const previewUrl = URL.createObjectURL(blob);
-        const durationMs = Math.round(performance.now() - startTime);
+    if (res.ok) {
+      const blob = await res.blob();
+      const previewUrl = URL.createObjectURL(blob);
+      const durationMs = Math.round(performance.now() - startTime);
 
-        return {
-          blob,
-          previewUrl,
-          originalUrl,
-          width: dims.width,
-          height: dims.height,
-          durationMs,
-          engine: "LaMa Neural AI",
-        };
+      return {
+        blob,
+        previewUrl,
+        originalUrl,
+        width: dims.width,
+        height: dims.height,
+        durationMs,
+        engine: "LaMa Neural AI",
+      };
+    } else {
+      const errText = await res.text();
+      throw new Error(`LaMa Server error: ${errText || res.statusText}`);
+    }
+  } catch (err: any) {
+    if (preferredEngine === "lama" || preferredEngine === "auto") {
+      // If server is not reachable, provide a clear actionable message
+      if (err.message && err.message.includes("Failed to fetch")) {
+        throw new Error(
+          "LaMa AI Server is not running. Please start the backend with: python server.py (or run: npm start)"
+        );
       }
-    } catch {
-      // Local server unavailable, fall through to in-browser engine
+      throw err;
     }
   }
 
-  // 2. In-Browser Client Engine Fallback
+  // Fallback only if explicitly configured
   const canvas = document.createElement("canvas");
   canvas.width = dims.width;
   canvas.height = dims.height;

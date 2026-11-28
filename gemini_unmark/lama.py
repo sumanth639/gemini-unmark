@@ -35,12 +35,14 @@ class LamaInpainter:
             print(f"Downloading LaMa model from {MODEL_URL}...")
             import urllib.request
 
-            def _report(count, block_size, total_size):
-                pct = int(count * block_size * 100 / max(1, total_size))
-                if pct % 20 == 0:
-                    print(f"  {pct}%")
-
-            urllib.request.urlretrieve(MODEL_URL, str(self.model_path), reporthook=_report)
+            req = urllib.request.Request(MODEL_URL, headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req) as resp, open(self.model_path, "wb") as out_file:
+                chunk_size = 1024 * 1024
+                while True:
+                    chunk = resp.read(chunk_size)
+                    if not chunk:
+                        break
+                    out_file.write(chunk)
             print("Model downloaded.")
 
     @property

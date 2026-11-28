@@ -67,7 +67,7 @@ export default function App() {
   const [enableAdvancedControls, setEnableAdvancedControls] = useState(false);
   const [showTargetBox, setShowTargetBox] = useState(true);
   const [lamaServerAvailable, setLamaServerAvailable] = useState<boolean>(true);
-  const [engineMode, setEngineMode] = useState<"auto" | "lama" | "client">("auto");
+  const [engineMode, setEngineMode] = useState<"auto" | "lama" | "client">("lama");
   const [customApiUrl, setCustomApiUrl] = useState<string>(() => getApiBaseUrl());
   const [isUploading, setIsUploading] = useState(false);
   const [uploadProgressText, setUploadProgressText] = useState("Opening image...");
@@ -787,15 +787,15 @@ export default function App() {
         </div>
 
         <div className="flex items-center gap-3">
-          {/* Subtle status indicator */}
+          {/* Status indicator */}
           <div className="flex items-center gap-2 text-xs text-zinc-400 bg-zinc-900/90 border border-zinc-800 px-2.5 py-1 rounded-md font-mono">
             <span
               className={`w-1.5 h-1.5 rounded-full ${
-                lamaServerAvailable ? "bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.7)]" : "bg-zinc-500"
+                lamaServerAvailable ? "bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.7)]" : "bg-amber-400 animate-pulse"
               }`}
             />
             <span className="text-[11px]">
-              {lamaServerAvailable ? "LaMa AI" : "Browser"}
+              {lamaServerAvailable ? "LaMa AI Connected" : "Connecting LaMa AI..."}
             </span>
           </div>
 
