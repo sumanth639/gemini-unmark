@@ -3,7 +3,11 @@ __pycache__/
 *.egg-info/
 .pytest_cache/
 .venv/
+env/
+venv/
 *.pyc
+*.pyo
+*.pyd
 
 # Node / Web App
 web/node_modules/
@@ -12,10 +16,14 @@ web/.vite/
 
 # Large Model weights (auto-downloaded on first run)
 models/*.onnx
+*.onnx
 
-# Outputs and caches
+# Outputs, caches, and test artifacts
 cleaned/
 cleaned_png/
+test_outputs/
+debug_*.png
+sparkle_validation.png
 *.zip
 *.log
 .DS_Store
